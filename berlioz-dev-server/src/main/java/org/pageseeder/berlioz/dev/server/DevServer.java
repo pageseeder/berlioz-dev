@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -78,13 +79,17 @@ import org.eclipse.jetty.util.ssl.SslContextFactory;
  *
  * <p>Press ENTER to stop the server (end of input is ignored, so it keeps running when started
  * without an interactive console); it also stops on interrupt. Once stopped, it warns about any
- * port that has not been released.
+ * port that has not been released and, when stopped with ENTER, about any non-daemon thread still
+ * running (usually started by the web application and not stopped with it), then exits anyway.
  */
 public final class DevServer {
 
   private static final String DEFAULT_KEYSTORE_PASSWORD = "berlioz-dev";
 
   private static final String KEY_ALIAS = "berlioz-dev";
+
+  /** How long threads still running once the server has stopped are given to finish. */
+  private static final Duration LINGERING_THREADS_GRACE = Duration.ofSeconds(2);
 
   /** The optional Jetty modules (the plugin's JettyModule). */
   private static final List<String> KNOWN_MODULES = List.of("ee8-annotations", "forwarded", "requestlog",
@@ -247,8 +252,14 @@ public final class DevServer {
       System.err.println(message);
       System.exit(1);
     }
+    // Once stopped, the web application's threads still refer to it as their context class loader
+    ClassLoader webappLoader = context.getClassLoader();
     AtomicBoolean stopped = new AtomicBoolean();
-    Runtime.getRuntime().addShutdownHook(new Thread(() -> stop(server, ports, stopped), "berlioz-dev-shutdown"));
+    AtomicBoolean shuttingDown = new AtomicBoolean();
+    Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+      shuttingDown.set(true);
+      stop(server, ports, stopped);
+    }, "berlioz-dev-shutdown"));
     if (sync != null) sync.watch();
 
     StringBuilder ready = new StringBuilder("\nBerlioz dev server started:\n");
@@ -264,8 +275,24 @@ public final class DevServer {
     ready.append("Press ENTER to stop.\n");
     System.out.println(ready);
 
-    startConsoleListener(server, ports, stopped);
+    Thread console = startConsoleListener(server, ports, stopped);
     server.join();
+    // On interrupt, the JVM is already exiting (and System.exit would block until the shutdown hooks are done)
+    if (shuttingDown.get()) return;
+    // Stopped with ENTER: let the console listener finish stopping (port check)
+    if (stopped.get()) console.join();
+    exitIfThreadsLinger(webappLoader);
+  }
+
+  /**
+   * Exits when non-daemon threads (typically started by the web application and not stopped with
+   * it) would otherwise keep the JVM, and so the Gradle task, running after the server has stopped.
+   */
+  private static void exitIfThreadsLinger(ClassLoader webappLoader) throws InterruptedException {
+    List<Thread> lingering = LingeringThreads.find(LINGERING_THREADS_GRACE);
+    if (lingering.isEmpty()) return;
+    System.err.println(LingeringThreads.describe(lingering, webappLoader));
+    System.exit(0);
   }
 
   /**
@@ -315,7 +342,7 @@ public final class DevServer {
    * Stops the server when a line is entered on the console; end of input is ignored so that the
    * server keeps running when there is no interactive console.
    */
-  private static void startConsoleListener(Server server, Map<Integer, String> ports, AtomicBoolean stopped) {
+  private static Thread startConsoleListener(Server server, Map<Integer, String> ports, AtomicBoolean stopped) {
     Thread listener = new Thread(() -> {
       try (BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
         if (in.readLine() != null) {
@@ -328,6 +355,7 @@ public final class DevServer {
     }, "berlioz-dev-console");
     listener.setDaemon(true);
     listener.start();
+    return listener;
   }
 
   /**

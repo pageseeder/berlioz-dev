@@ -1,0 +1,95 @@
+package org.pageseeder.berlioz.dev.server;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Finds the non-daemon threads still running once the server has stopped: they keep the JVM, and
+ * so the Gradle task, running after Jetty and the web application are gone.
+ *
+ * <p>A thread is attributed to the web application when its context class loader is the web
+ * application class loader (or a child of it), as threads started by the web application inherit it.
+ */
+final class LingeringThreads {
+
+  private static final long POLL_INTERVAL_MS = 100;
+
+  private LingeringThreads() {
+  }
+
+  /**
+   * Returns the non-daemon threads other than the current one that are still alive after the grace
+   * period, which lets threads that are about to finish do so; returns as soon as there are none.
+   */
+  static List<Thread> find(Duration grace) throws InterruptedException {
+    long deadline = System.nanoTime() + grace.toNanos();
+    while (true) {
+      List<Thread> lingering = current();
+      if (lingering.isEmpty() || System.nanoTime() >= deadline) return lingering;
+      Thread.sleep(POLL_INTERVAL_MS);
+    }
+  }
+
+  private static List<Thread> current() {
+    Thread self = Thread.currentThread();
+    List<Thread> lingering = new ArrayList<>();
+    for (Thread thread : Thread.getAllStackTraces().keySet()) {
+      if (thread != self && thread.isAlive() && !thread.isDaemon() && !"DestroyJavaVM".equals(thread.getName())) {
+        lingering.add(thread);
+      }
+    }
+    lingering.sort(Comparator.comparing(Thread::getName));
+    return lingering;
+  }
+
+  /**
+   * Describes the threads for the console, flagging those started by the web application and
+   * showing where each one is, ignoring JDK frames when possible.
+   */
+  static String describe(List<Thread> threads, ClassLoader webapp) {
+    StringBuilder message = new StringBuilder("[WARNING] Non-daemon thread(s) still running after the Berlioz dev server stopped,"
+        + " which would keep the JVM running:\n");
+    Map<Thread, StackTraceElement[]> traces = Thread.getAllStackTraces();
+    for (Thread thread : threads) {
+      message.append("  \"").append(thread.getName()).append('"');
+      if (isFromWebapp(thread, webapp)) message.append(" (started by the web application)");
+      message.append(where(traces.getOrDefault(thread, thread.getStackTrace()))).append('\n');
+    }
+    message.append("Stop them when the web application is stopped (e.g. in ServletContextListener.contextDestroyed);"
+        + " exiting anyway.");
+    return message.toString();
+  }
+
+  static boolean isFromWebapp(Thread thread, ClassLoader webapp) {
+    if (webapp == null) return false;
+    for (ClassLoader loader = thread.getContextClassLoader(); loader != null; loader = loader.getParent()) {
+      if (loader == webapp) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Where the thread is: the first frame outside the JDK; otherwise, for a JDK executor waiting for
+   * tasks, that it is an idle executor thread (its executor was not shut down); otherwise the top frame.
+   */
+  static String where(StackTraceElement[] trace) {
+    if (trace == null || trace.length == 0) return "";
+    for (StackTraceElement frame : trace) {
+      if (!isJdk(frame.getClassName())) return " at " + frame;
+    }
+    for (StackTraceElement frame : trace) {
+      if (frame.getClassName().equals("java.util.concurrent.ThreadPoolExecutor") && frame.getMethodName().equals("getTask")) {
+        return ": idle executor thread (its ExecutorService was not shut down)";
+      }
+    }
+    return " at " + trace[0];
+  }
+
+  private static boolean isJdk(String className) {
+    return className.startsWith("java.") || className.startsWith("javax.") || className.startsWith("jdk.")
+        || className.startsWith("sun.") || className.startsWith("com.sun.");
+  }
+}
