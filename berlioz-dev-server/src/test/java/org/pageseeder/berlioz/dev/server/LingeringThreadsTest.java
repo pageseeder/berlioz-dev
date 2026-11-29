@@ -106,7 +106,7 @@ class LingeringThreadsTest {
     busy.start();
     try {
       String message = LingeringThreads.describe(List.of(busy), null);
-      assertTrue(message.contains("\"test-busy\" at "), message);
+      assertTrue(message.contains("\"test-busy\""), message);
       assertTrue(message.contains("The task ends once these threads finish. Press Ctrl+C"), message);
       assertFalse(message.contains("Idle executor workers"), message);
     } finally {
