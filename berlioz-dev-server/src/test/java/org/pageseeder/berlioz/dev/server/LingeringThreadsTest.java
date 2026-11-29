@@ -123,6 +123,7 @@ class LingeringThreadsTest {
     assertTrue(LingeringThreads.isIdleExecutor(new StackTraceElement[] {take, getTask}));
     // A task running in the executor is busy, not idle
     assertFalse(LingeringThreads.isIdleExecutor(new StackTraceElement[] {take, app, getTask}));
+    assertFalse(LingeringThreads.isIdleExecutor(new StackTraceElement[] {take, getTask, app}));
     assertFalse(LingeringThreads.isIdleExecutor(new StackTraceElement[0]));
     assertFalse(LingeringThreads.isIdleExecutor(null));
   }

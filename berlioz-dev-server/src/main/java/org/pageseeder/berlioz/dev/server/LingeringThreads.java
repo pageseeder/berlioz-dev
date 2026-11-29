@@ -97,16 +97,17 @@ final class LingeringThreads {
     return " at " + trace[0];
   }
 
-  /** Whether the thread is a JDK executor thread waiting for tasks, which only ends on shutdown. */
+  /** Whether the thread is waiting for tasks in a JDK executor without application frames. */
   static boolean isIdleExecutor(StackTraceElement[] trace) {
     if (trace == null) return false;
+    boolean waitingForTask = false;
     for (StackTraceElement frame : trace) {
       if (!isJdk(frame.getClassName())) return false;
       if (frame.getClassName().equals("java.util.concurrent.ThreadPoolExecutor") && frame.getMethodName().equals("getTask")) {
-        return true;
+        waitingForTask = true;
       }
     }
-    return false;
+    return waitingForTask;
   }
 
   private static boolean isJdk(String className) {
