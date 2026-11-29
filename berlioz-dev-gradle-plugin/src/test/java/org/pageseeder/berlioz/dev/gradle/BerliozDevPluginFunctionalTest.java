@@ -78,6 +78,81 @@ class BerliozDevPluginFunctionalTest {
 
   @ParameterizedTest(name = "Gradle {0}")
   @MethodSource("gradleVersions")
+  void addsJettyModules(String gradleVersion) throws IOException {
+    Files.createDirectories(projectDir.resolve("src/main/webapp"));
+    Files.writeString(projectDir.resolve("settings.gradle.kts"), "rootProject.name = \"sample\"\n");
+    Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",
+        "plugins { id(\"org.pageseeder.berlioz-dev\") }",
+        "berliozDev {",
+        "  jettyModules.addAll(\"server\", \"ee8-webapp\", \"session-store-file\", \"ee8-annotations\", \"http-forwarded\")",
+        "}",
+        "dependencies { add(\"berliozDevServer\", \"org.example:extra:1.0\") }",
+        "tasks.register(\"printArgs\") {",
+        "  val args = tasks.named<JavaExec>(\"appRun\").map { t -> t.argumentProviders.flatMap { it.asArguments() } }",
+        "  val deps = configurations.named(\"berliozDevServer\").map { c ->",
+        "    c.allDependencies.map { \"${it.group}:${it.name}:${it.version}\" } }",
+        "  doLast { println(\"ARGS=\" + args.get()); println(\"DEPS=\" + deps.get()) }",
+        "}",
+        ""));
+
+    String output = run(gradleVersion, "printArgs").getOutput();
+    assertTrue(output.contains("--module=ee8-annotations, --module=forwarded, --module=session-store-file, --session-store="
+        + projectDir.toRealPath().resolve("build/berlioz-dev/sessions")), output);
+    // The launcher is kept when the app adds its own jars to the server
+    assertTrue(output.contains("org.pageseeder.berlioz:berlioz-dev-server:"), output);
+    assertTrue(output.contains("org.eclipse.jetty.ee8:jetty-ee8-annotations:"), output);
+    assertTrue(output.contains("org.example:extra:1.0"), output);
+
+    Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",
+        "plugins { id(\"org.pageseeder.berlioz-dev\") }",
+        "berliozDev { jettyModules.add(\"gzip\") }",
+        "tasks.register(\"printArgs\") {",
+        "  val args = tasks.named<JavaExec>(\"appRun\").map { t -> t.argumentProviders.flatMap { it.asArguments() } }",
+        "  doLast { println(args.get()) }",
+        "}",
+        ""));
+    String failure = runner(gradleVersion, "printArgs").buildAndFail().getOutput();
+    assertTrue(failure.contains("Unsupported Jetty module 'gzip' in berliozDev.jettyModules"), failure);
+  }
+
+  @ParameterizedTest(name = "Gradle {0}")
+  @MethodSource("gradleVersions")
+  void comparesJettyConfigurationWithDockerfile(String gradleVersion) throws IOException {
+    Files.writeString(projectDir.resolve("settings.gradle.kts"), "rootProject.name = \"sample\"\n");
+    Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",
+        "plugins { id(\"org.pageseeder.berlioz-dev\") }",
+        "berliozDev { jettyModules.add(\"forwarded\") }",
+        ""));
+    Files.writeString(projectDir.resolve("Dockerfile"), String.join("\n",
+        "FROM jetty:" + BerliozDevPlugin.jettyVersion() + "-jre21",
+        "RUN java -jar \"$JETTY_HOME/start.jar\" --create-start-ini \\",
+        " --add-modules=server,ee8-deploy,http,forwarded,ee8-annotations,ee8-webapp \\",
+        " jetty.httpConfig.sendServerVersion=false",
+        ""));
+
+    BuildResult result = run(gradleVersion, "jettyConfig", "--configuration-cache");
+    String output = result.getOutput();
+    assertTrue(output.contains("--add-modules=server,http,ssl,https,ee8-deploy,ee8-webapp,forwarded"), output);
+    assertTrue(output.contains("= Jetty " + BerliozDevPlugin.jettyVersion()), output);
+    assertTrue(output.contains("= forwarded"), output);
+    assertTrue(output.contains("! ee8-annotations: Dockerfile only"), output);
+    assertTrue(output.contains("1 difference (!)"), output);
+    assertTrue(output.contains("Configuration cache entry stored"), output);
+    // Not up to date: it reads the Dockerfile each time
+    Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",
+        "plugins { id(\"org.pageseeder.berlioz-dev\") }",
+        "berliozDev { jettyModules.addAll(\"forwarded\", \"ee8-annotations\") }",
+        ""));
+    output = run(gradleVersion, "jettyConfig", "--configuration-cache").getOutput();
+    assertTrue(output.contains("No difference"), output);
+
+    Files.delete(projectDir.resolve("Dockerfile"));
+    output = run(gradleVersion, "jettyConfig").getOutput();
+    assertTrue(output.contains("No Dockerfile to compare with"), output);
+  }
+
+  @ParameterizedTest(name = "Gradle {0}")
+  @MethodSource("gradleVersions")
   void replacesTokensInWar(String gradleVersion) throws IOException {
     Files.writeString(projectDir.resolve("settings.gradle.kts"), "rootProject.name = \"sample\"\n");
     Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",
@@ -100,6 +175,10 @@ class BerliozDevPluginFunctionalTest {
   }
 
   private BuildResult run(String gradleVersion, String... arguments) {
+    return runner(gradleVersion, arguments).build();
+  }
+
+  private GradleRunner runner(String gradleVersion, String... arguments) {
     GradleRunner runner = GradleRunner.create()
         .withProjectDir(projectDir.toFile())
         .withPluginClasspath()
@@ -107,7 +186,7 @@ class BerliozDevPluginFunctionalTest {
     if (!CURRENT.equals(gradleVersion)) {
       runner.withGradleVersion(gradleVersion);
     }
-    return runner.build();
+    return runner;
   }
 
 }

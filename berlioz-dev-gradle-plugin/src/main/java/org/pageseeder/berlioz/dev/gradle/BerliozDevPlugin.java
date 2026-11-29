@@ -8,12 +8,14 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 import org.gradle.api.GradleException;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.artifacts.ConfigurationContainer;
+import org.gradle.api.artifacts.Dependency;
 import org.gradle.api.file.ProjectLayout;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.plugins.WarPlugin;
@@ -34,6 +36,8 @@ import org.gradle.util.GradleVersion;
  *   <li>the {@code berliozDevServer} configuration: the launcher and Jetty</li>
  *   <li>{@code appRun}: runs the web application in place</li>
  *   <li>{@code appRunDebug}: same, with a JDWP agent listening on the debug port</li>
+ *   <li>{@code jettyConfig}: shows the Jetty configuration of {@code appRun} and compares it with the
+ *       Dockerfile</li>
  * </ul>
  *
  * <p>Both tasks can load environment variables from a {@code .env} file (see
@@ -59,6 +63,8 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
   /** The oldest Gradle version the functional tests run against. */
   public static final String MINIMUM_GRADLE_VERSION = "8.5";
 
+  public static final String JETTY_CONFIG_TASK_NAME = "jettyConfig";
+
   private static final String LAUNCHER_MODULE = "org.pageseeder.berlioz:berlioz-dev-server";
 
   @Override
@@ -81,6 +87,8 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
     extension.getTokens().convention(project.provider(() ->
         Map.of("APP_VERSION", project.getVersion().toString(), "APP_DATE", today)));
     extension.getFilteredFiles().convention(List.of("WEB-INF/config/config.xml"));
+    extension.getJettyModules().convention(Set.of());
+    extension.getDockerfile().convention(layout.getProjectDirectory().file("Dockerfile"));
 
     project.getTasks().named(WarPlugin.WAR_TASK_NAME, War.class, war -> {
       war.getInputs().property("berliozDev.tokens", extension.getTokens());
@@ -99,6 +107,16 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
         extension, server, main, configurations, java, toolchains);
     registerRunTask(project, "appRunDebug", "Runs the web application on embedded Jetty with a debugger port", true,
         extension, server, main, configurations, java, toolchains);
+
+    project.getTasks().register(JETTY_CONFIG_TASK_NAME, JettyConfigTask.class, task -> {
+      task.setGroup("berlioz");
+      task.setDescription("Shows the Jetty configuration of appRun and compares it with the Dockerfile");
+      task.getJettyModules().set(extension.getJettyModules());
+      task.getHttpsEnabled().set(extension.getHttpsEnabled());
+      task.getWebInfIncludeJarPattern().set(extension.getWebInfIncludeJarPattern());
+      task.getJettyVersion().set(extension.getJettyVersion().orElse(jettyVersion()));
+      task.getDockerfile().set(extension.getDockerfile());
+    });
   }
 
   private static Configuration createServerConfiguration(Project project, BerliozDevExtension extension) {
@@ -107,8 +125,16 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
       c.setCanBeConsumed(false);
       c.setCanBeResolved(true);
     });
-    server.defaultDependencies(deps ->
-        deps.add(project.getDependencies().create(LAUNCHER_MODULE + ":" + pluginVersion())));
+    // Always added (not a default dependency), so that the app can add its own jars to the server
+    // without having to declare the launcher again
+    server.getDependencies().addLater(project.provider(() ->
+        project.getDependencies().create(LAUNCHER_MODULE + ":" + pluginVersion())));
+    // The jars of the optional Jetty modules, with the launcher's Jetty version (or berliozDev.jettyVersion below)
+    server.getDependencies().addAllLater(project.getObjects().listProperty(Dependency.class).value(
+        extension.getJettyModules().map(names -> JettyModule.resolve(names).stream()
+            .flatMap(module -> module.artifact().stream())
+            .map(artifact -> project.getDependencies().create(artifact + ":" + jettyVersion()))
+            .toList())));
     Provider<String> jettyVersion = extension.getJettyVersion();
     server.getResolutionStrategy().eachDependency(details -> {
       String group = details.getRequested().getGroup();
@@ -177,6 +203,9 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
       arguments.getWebInfIncludeJarPattern().set(extension.getWebInfIncludeJarPattern());
       arguments.getTempDirectory().set(project.getLayout().getBuildDirectory().dir("berlioz-dev/" + name));
       arguments.getJettyLog().set(extension.getJettyLog());
+      arguments.getJettyModules().set(extension.getJettyModules());
+      arguments.getRequestLog().set(project.getLayout().getBuildDirectory().file("berlioz-dev/request.log"));
+      arguments.getSessionStore().set(project.getLayout().getBuildDirectory().dir("berlioz-dev/sessions"));
       task.getArgumentProviders().add(arguments);
 
       if (debug) {
@@ -191,6 +220,15 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
   }
 
   private static String pluginVersion() {
+    return buildProperty("version");
+  }
+
+  /** The Jetty version of the launcher released with this plugin. */
+  static String jettyVersion() {
+    return buildProperty("jettyVersion");
+  }
+
+  private static String buildProperty(String name) {
     Properties properties = new Properties();
     try (InputStream in = BerliozDevPlugin.class.getResourceAsStream("berlioz-dev.properties")) {
       if (in == null) throw new IllegalStateException("Missing berlioz-dev.properties");
@@ -198,7 +236,7 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
     } catch (IOException ex) {
       throw new UncheckedIOException(ex);
     }
-    return properties.getProperty("version");
+    return properties.getProperty(name);
   }
 
   /**

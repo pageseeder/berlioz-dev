@@ -10,6 +10,7 @@ import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Property;
+import org.gradle.api.provider.SetProperty;
 import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.Internal;
@@ -68,6 +69,18 @@ public abstract class DevServerArguments implements CommandLineArgumentProvider 
   @Internal
   public abstract RegularFileProperty getJettyLog();
 
+  /** Optional Jetty modules (see {@link JettyModule}). */
+  @Input
+  public abstract SetProperty<String> getJettyModules();
+
+  /** File of the {@code requestlog} module. */
+  @Internal
+  public abstract RegularFileProperty getRequestLog();
+
+  /** Directory of the {@code session-store-file} module. */
+  @Internal
+  public abstract DirectoryProperty getSessionStore();
+
   @Override
   public Iterable<String> asArguments() {
     List<String> args = new ArrayList<>();
@@ -94,6 +107,14 @@ public abstract class DevServerArguments implements CommandLineArgumentProvider 
     }
     if (getJettyLog().isPresent()) {
       args.add("--jetty-log=" + getJettyLog().get().getAsFile().getAbsolutePath());
+    }
+    for (JettyModule module : JettyModule.resolve(getJettyModules().get())) {
+      args.add("--module=" + module.moduleName());
+      if (module == JettyModule.REQUESTLOG) {
+        args.add("--request-log=" + getRequestLog().get().getAsFile().getAbsolutePath());
+      } else if (module == JettyModule.SESSION_STORE_FILE) {
+        args.add("--session-store=" + getSessionStore().get().getAsFile().getAbsolutePath());
+      }
     }
     return args;
   }

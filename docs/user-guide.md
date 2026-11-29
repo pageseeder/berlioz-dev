@@ -8,6 +8,7 @@ and edit XSLT, configuration and static files while the server runs.
 - [Setting up an app](#setting-up-an-app)
 - [Running the server](#running-the-server)
 - [Configuration](#configuration)
+- [Jetty modules and production differences](#jetty-modules-and-production-differences)
 - [Tokens and filtered files](#tokens-and-filtered-files)
 - [HTTPS and host names](#https-and-host-names)
 - [Environment variables and `.env` files](#environment-variables-and-env-files)
@@ -191,9 +192,11 @@ All settings are in the `berliozDev { ... }` extension.
 | `env` | none | `.env` file loaded into the server's environment |
 | `requiredEnv` | none | Environment variables to warn about when missing |
 | `jvmArgs` | none | Additional JVM arguments for the server |
-| `webInfIncludeJarPattern` | Jetty's default | Regex of the jars scanned for `web-fragment.xml` and `META-INF/resources` |
+| `webInfIncludeJarPattern` | Jetty's default | Regex of the jars scanned for `web-fragment.xml`, `META-INF/resources` and servlet annotations (`@WebServlet`...) |
 | `jettyLog` | `build/berlioz-dev/jetty.log` | File the Jetty logs are written to, emptied at each start; warnings and errors also go to the console (see [Logs](#logs)) |
 | `jettyVersion` | the launcher's (12.0.41) | Overrides the Jetty 12 version |
+| `jettyModules` | none | Optional Jetty modules, named as in `start.jar --add-modules` (see [Jetty modules](#jetty-modules-and-production-differences)) |
+| `dockerfile` | `Dockerfile` | Dockerfile compared with the local configuration by `jettyConfig` |
 
 ### Examples
 
@@ -229,6 +232,63 @@ berliozDev {
   jettyVersion.set("12.0.41")
 }
 ```
+
+Extra jars for the server itself (not the web application) can be added to the `berliozDevServer`
+configuration; the launcher is always included, so there is no need to declare it.
+
+## Jetty modules and production differences
+
+In production, Jetty is set up by the Dockerfile, usually with `start.jar --add-modules=...` and
+`jetty.*` properties. Locally, the server always has the equivalent of `server`, `http`,
+`ee8-deploy` and `ee8-webapp` (plus `ssl` and `https` unless `httpsEnabled` is false). The other
+modules that change what the web application sees are optional, as in production:
+
+| Module | Effect |
+|---|---|
+| `ee8-annotations` | Servlets, filters and listeners declared with `@WebServlet`, `@WebFilter` and `@WebListener` are registered (without it they are ignored: 404) |
+| `forwarded` | The `Forwarded` and `X-Forwarded-*` headers of a proxy set the request scheme, host and client address (`http-forwarded` is accepted too) |
+| `requestlog` | Requests are logged to `build/berlioz-dev/request.log`, emptied at each start |
+| `session-store-file` | Sessions are saved in `build/berlioz-dev/sessions`: you stay logged in across restarts, and session attributes that cannot be serialized show up locally |
+
+```kotlin
+berliozDev {
+  jettyModules.addAll("ee8-annotations", "forwarded", "session-store-file")
+}
+```
+
+The modules always enabled locally and `console-capture` are accepted too, so the list of the
+Dockerfile can be copied as is. Other modules fail the build with the list of supported ones.
+
+### Comparing with the Dockerfile
+
+`./gradlew jettyConfig` prints the local configuration as `start.jar` options and compares it with
+the `Dockerfile` of the project (or `berliozDev.dockerfile`): the version of the `jetty` image, the
+modules and the `jetty.*` properties.
+
+```
+Local Jetty configuration (appRun), as start.jar options:
+  Jetty 12.0.41
+  --add-modules=server,http,ssl,https,ee8-deploy,ee8-webapp,ee8-annotations
+  jetty.httpConfig.sendServerVersion=false
+
+Compared with Dockerfile:
+  = Jetty 12.0.41
+  ! ee8-annotations: local only, add it to the Dockerfile or remove it from berliozDev.jettyModules [@WebServlet, @WebFilter and @WebListener]
+  ! forwarded: Dockerfile only, add it to berliozDev.jettyModules [Forwarded/X-Forwarded-* headers set the request scheme, host and client address]
+  - requestlog: Dockerfile only, add it to berliozDev.jettyModules [request log]
+  - ssl, https: local only (berliozDev.httpsEnabled); in production, HTTPS is usually handled by a proxy, see the forwarded module
+  ! jetty.deploy.webInfScanJarPattern: local unset (Jetty's default), Dockerfile .*/pso-berlioz-kickstart-[^/]*\.jar$: set berliozDev.webInfIncludeJarPattern
+  = jetty.httpConfig.sendServerVersion
+  - jetty.requestlog.timezone: logging only, not compared
+
+3 differences (!) that may change the behaviour of the web application.
+```
+
+`=` is the same, `!` may change the behaviour of the web application, `-` is a known difference
+without effect on it. The Dockerfile is read as the shell would run it (line continuations, quotes,
+backslashes, `ENV` and `ARG` variables), so an unquoted `\.jar\$` is reported as `.jar$`. Only the
+`start.jar` options are compared: environment variables, JVM options and the files the image adds
+to `$JETTY_BASE` are not.
 
 ## Logs
 

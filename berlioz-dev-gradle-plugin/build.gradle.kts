@@ -19,12 +19,15 @@ gradlePlugin {
   }
 }
 
-// The plugin adds a dependency on the launcher with the same version as itself
+// The plugin adds a dependency on the launcher with the same version as itself, and the jars of the optional
+// Jetty modules with the launcher's Jetty version
 tasks.processResources {
   val version = project.version.toString()
+  val jettyVersion = providers.gradleProperty("jettyVersion").get()
   inputs.property("version", version)
+  inputs.property("jettyVersion", jettyVersion)
   filesMatching("**/berlioz-dev.properties") {
-    expand("version" to version)
+    expand("version" to version, "jettyVersion" to jettyVersion)
   }
 }
 

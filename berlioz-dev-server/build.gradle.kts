@@ -9,11 +9,12 @@ tasks.withType<JavaCompile>().configureEach {
   options.release = 17
 }
 
-// Keep in line with the Jetty version of the apps' Docker images
-val jettyVersion = "12.0.41"
+// In gradle.properties, shared with the plugin (optional Jetty modules)
+val jettyVersion = providers.gradleProperty("jettyVersion").get()
 
 dependencies {
   api("org.eclipse.jetty.ee8:jetty-ee8-webapp:$jettyVersion")
+  // Optional Jetty modules with their own jars (e.g. ee8-annotations) are added by the plugin, see JettyModule
   // Its appender is redirected to a file (JettyLog)
   implementation("org.eclipse.jetty:jetty-slf4j-impl:$jettyVersion")
 }

@@ -21,12 +21,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jetty.ee8.webapp.ClassMatcher;
 import org.eclipse.jetty.ee8.webapp.WebAppContext;
+import org.eclipse.jetty.server.CustomRequestLog;
+import org.eclipse.jetty.server.ForwardedRequestCustomizer;
 import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
 import org.eclipse.jetty.server.SecureRequestCustomizer;
+import org.eclipse.jetty.server.RequestLogWriter;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
+import org.eclipse.jetty.session.FileSessionDataStoreFactory;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 
 /**
@@ -64,6 +68,12 @@ import org.eclipse.jetty.util.ssl.SslContextFactory;
  *   <li>{@code jetty-log}: the file Jetty logs to, emptied at startup, its warnings and errors
  *       still being printed on standard error; defaults to standard error only (the logs of a
  *       web application with its own SLF4J binding are not affected)</li>
+ *   <li>{@code module} (repeatable): an optional Jetty module, named as in {@code start.jar}:
+ *       {@code ee8-annotations} (its jar must be on the classpath, Jetty then enables it),
+ *       {@code forwarded}, {@code requestlog} (requires {@code request-log}) or
+ *       {@code session-store-file} (requires {@code session-store})</li>
+ *   <li>{@code request-log}: the request log file of the {@code requestlog} module, emptied at startup</li>
+ *   <li>{@code session-store}: the session directory of the {@code session-store-file} module</li>
  * </ul>
  *
  * <p>Press ENTER to stop the server (end of input is ignored, so it keeps running when started
@@ -76,7 +86,20 @@ public final class DevServer {
 
   private static final String KEY_ALIAS = "berlioz-dev";
 
+  /** The optional Jetty modules (the plugin's JettyModule). */
+  private static final List<String> KNOWN_MODULES = List.of("ee8-annotations", "forwarded", "requestlog",
+      "session-store-file");
+
   private DevServer() {
+  }
+
+  private static boolean isPresent(String className) {
+    try {
+      Class.forName(className, false, DevServer.class.getClassLoader());
+      return true;
+    } catch (ClassNotFoundException ex) {
+      return false;
+    }
   }
 
   public static void main(String[] args) throws Exception {
@@ -115,12 +138,38 @@ public final class DevServer {
     int httpPort = Integer.parseInt(options.getOrDefault("http-port", "8080"));
     String httpsPortOption = options.get("https-port");
 
+    List<String> modules = multiOptions.getOrDefault("module", List.of());
+    for (String module : modules) {
+      if (!KNOWN_MODULES.contains(module)) throw new IllegalArgumentException("Unsupported Jetty module: " + module);
+    }
+
     Server server = new Server();
     // Stopped by our own shutdown hook, so that the ports can be checked once released
     server.setStopAtShutdown(false);
 
     HttpConfiguration http = new HttpConfiguration();
     http.setSendServerVersion(false);
+    // Before the HTTPS configuration is copied from it, as Jetty's forwarded module comes before ssl
+    if (modules.contains("forwarded")) http.addCustomizer(new ForwardedRequestCustomizer());
+    Path requestLog = null;
+    if (modules.contains("requestlog")) {
+      requestLog = Path.of(required(options, "request-log")).toAbsolutePath();
+      if (requestLog.getParent() != null) Files.createDirectories(requestLog.getParent());
+      RequestLogWriter writer = new RequestLogWriter(requestLog.toString());
+      writer.setAppend(false);
+      server.setRequestLog(new CustomRequestLog(writer, CustomRequestLog.EXTENDED_NCSA_FORMAT));
+    }
+    Path sessionStore = null;
+    if (modules.contains("session-store-file")) {
+      sessionStore = Path.of(required(options, "session-store")).toAbsolutePath();
+      Files.createDirectories(sessionStore);
+      FileSessionDataStoreFactory sessions = new FileSessionDataStoreFactory();
+      sessions.setStoreDir(sessionStore.toFile());
+      server.addBean(sessions);
+    }
+    if (modules.contains("ee8-annotations") && !isPresent("org.eclipse.jetty.ee8.annotations.AnnotationConfiguration")) {
+      System.err.println("[WARNING] Jetty module ee8-annotations: jetty-ee8-annotations is not on the classpath");
+    }
     ServerConnector httpConnector = new ServerConnector(server, new HttpConnectionFactory(http));
     httpConnector.setPort(httpPort);
     server.addConnector(httpConnector);
@@ -208,7 +257,10 @@ public final class DevServer {
       ready.append("  https://").append(hostname).append(':').append(httpsPort).append(contextPath)
           .append("  (self-signed certificate)\n");
     }
+    if (!modules.isEmpty()) ready.append("Jetty modules: ").append(String.join(", ", modules)).append('\n');
     if (jettyLog != null) ready.append("Jetty logs: ").append(jettyLog).append(" (warnings and errors shown here too)\n");
+    if (requestLog != null) ready.append("Request log: ").append(requestLog).append('\n');
+    if (sessionStore != null) ready.append("Sessions: ").append(sessionStore).append('\n');
     ready.append("Press ENTER to stop.\n");
     System.out.println(ready);
 

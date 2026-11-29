@@ -5,6 +5,7 @@ import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Property;
+import org.gradle.api.provider.SetProperty;
 
 /**
  * Settings of the Berlioz dev server, available as {@code berliozDev { ... }}.
@@ -97,5 +98,30 @@ public abstract class BerliozDevExtension {
 
   /** Overrides the Jetty version of the launcher (default: none, the launcher's own version). */
   public abstract Property<String> getJettyVersion();
+
+  /**
+   * Optional Jetty modules to enable, named as in {@code start.jar --add-modules} (default: none):
+   * <ul>
+   *   <li>{@code ee8-annotations}: servlet annotations ({@code @WebServlet}, {@code @WebFilter},
+   *       {@code @WebListener}) and {@code ServletContainerInitializer}s</li>
+   *   <li>{@code forwarded}: the {@code Forwarded} and {@code X-Forwarded-*} headers set the request
+   *       scheme, host and client address ({@code http-forwarded} is accepted too)</li>
+   *   <li>{@code requestlog}: requests are logged to {@code build/berlioz-dev/request.log}</li>
+   *   <li>{@code session-store-file}: sessions are saved in {@code build/berlioz-dev/sessions} and kept
+   *       across restarts</li>
+   * </ul>
+   * Modules always enabled locally ({@code server}, {@code http}, {@code ee8-deploy}, {@code ee8-webapp}...)
+   * and {@code console-capture} are accepted and ignored, so the list of a Dockerfile can be copied as is,
+   * except for {@code ssl} and {@code https} ({@link #getHttpsEnabled()}).
+   * The {@code jettyConfig} task compares them with the Dockerfile.
+   */
+  public abstract SetProperty<String> getJettyModules();
+
+  /**
+   * The Dockerfile the {@code jettyConfig} task compares the local Jetty configuration with: its
+   * {@code start.jar} options ({@code --add-modules} and {@code jetty.*} properties) and the version
+   * of its {@code jetty} base image (default: {@code Dockerfile} in the project directory).
+   */
+  public abstract RegularFileProperty getDockerfile();
 
 }
