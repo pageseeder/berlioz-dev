@@ -81,7 +81,7 @@ import org.eclipse.jetty.util.ssl.SslContextFactory;
  * without an interactive console); it also stops on interrupt. Once stopped, it warns about any
  * port that has not been released and, when stopped with ENTER, about any non-daemon thread still
  * running (usually started by the web application and not stopped with it). These threads are
- * allowed to finish rather than being terminated by the launcher.
+ * never terminated by the launcher: whether to wait for them or to stop the task is up to the developer.
  */
 public final class DevServer {
 
@@ -89,7 +89,10 @@ public final class DevServer {
 
   private static final String KEY_ALIAS = "berlioz-dev";
 
-  /** How long threads still running once the server has stopped are given to finish. */
+  /**
+   * How long to wait, once the server has stopped, before reporting non-daemon threads still
+   * running, so that threads about to finish are not reported. It does not delay the exit.
+   */
   private static final Duration LINGERING_THREADS_GRACE = Duration.ofSeconds(2);
 
   /** The optional Jetty modules (the plugin's JettyModule). */

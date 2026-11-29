@@ -53,6 +53,16 @@ class LingeringThreadsTest {
   }
 
   @Test
+  void reportsThreadsStillRunningAfterGracePeriod() throws Exception {
+    Thread running = new Thread(() -> {}, "test-running");
+    long started = System.nanoTime();
+    List<Thread> found = LingeringThreads.find(Duration.ofMillis(300), () -> List.of(running));
+    assertEquals(List.of(running), found);
+    assertTrue(Duration.ofNanos(System.nanoTime() - started).compareTo(Duration.ofMillis(300)) >= 0,
+        "The scan should wait for the grace period");
+  }
+
+  @Test
   void attributesThreadsToWebappByContextClassLoader() throws Exception {
     ClassLoader webapp = new URLClassLoader(new URL[0], null);
     ClassLoader child = new URLClassLoader(new URL[0], webapp);
@@ -82,9 +92,38 @@ class LingeringThreadsTest {
       sleep(100);
       String message = LingeringThreads.describe(List.of(worker), webapp);
       assertTrue(message.contains("\"accounts.data\" (started by the web application): idle executor thread"), message);
+      assertTrue(message.contains("idle executor threads wait for tasks and never finish on their own"), message);
     } finally {
       executor.shutdownNow();
     }
+  }
+
+  @Test
+  void describesBusyThreadWithoutIdleExecutorHint() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+    Thread busy = new Thread(() -> await(release), "test-busy");
+    busy.start();
+    try {
+      String message = LingeringThreads.describe(List.of(busy), null);
+      assertTrue(message.contains("\"test-busy\" at "), message);
+      assertTrue(message.contains("The task ends once they finish. Press Ctrl+C"), message);
+      assertFalse(message.contains("never finish"), message);
+    } finally {
+      release.countDown();
+      busy.join();
+    }
+  }
+
+  @Test
+  void recognisesIdleExecutorOnlyWithinJdkFrames() {
+    StackTraceElement getTask = new StackTraceElement("java.util.concurrent.ThreadPoolExecutor", "getTask", null, 1);
+    StackTraceElement take = new StackTraceElement("java.util.concurrent.LinkedBlockingQueue", "take", null, 1);
+    StackTraceElement app = new StackTraceElement("com.example.Job", "run", "Job.java", 7);
+    assertTrue(LingeringThreads.isIdleExecutor(new StackTraceElement[] {take, getTask}));
+    // A task running in the executor is busy, not idle
+    assertFalse(LingeringThreads.isIdleExecutor(new StackTraceElement[] {take, app, getTask}));
+    assertFalse(LingeringThreads.isIdleExecutor(new StackTraceElement[0]));
+    assertFalse(LingeringThreads.isIdleExecutor(null));
   }
 
   @Test

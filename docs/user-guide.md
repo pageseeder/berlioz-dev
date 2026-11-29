@@ -140,20 +140,21 @@ Press ENTER to stop.
 **Press ENTER to stop** (Ctrl+C also works). The ports are checked after it stops, and a warning is
 printed if one is still held.
 
-Once stopped with ENTER, the server gives non-daemon threads two seconds to finish. It then lists any
-still running, usually started by the web application and not stopped with it (an executor or a cache
-still writing data). These threads keep the JVM, and so the Gradle task, running:
+Once stopped with ENTER, the server waits up to two seconds for non-daemon threads to finish (it
+exits as soon as they do), then lists any still running, usually started by the web application and
+not stopped with it (an executor that is never shut down, or a cache still writing data). These
+threads keep the JVM, and so the Gradle task, running; the server does not terminate them:
 
 ```
-[WARNING] Non-daemon thread(s) still running after the Berlioz dev server stopped, which would keep the JVM running:
+[WARNING] Non-daemon thread(s) still running after the Berlioz dev server stopped, which keep the JVM, and so the Gradle task, running:
   "accounts.data" (started by the web application): idle executor thread (its ExecutorService was not shut down)
-The JVM will stay running while these threads are alive. Review their shutdown (e.g. in ServletContextListener.contextDestroyed); press Ctrl+C or stop the Gradle task to end it now.
+The task ends once they finish, but idle executor threads wait for tasks and never finish on their own. Press Ctrl+C or stop the Gradle task to end it now.
+They should be stopped with the web application (e.g. in ServletContextListener.contextDestroyed).
 ```
 
-Wait for important work to finish if needed. To stop immediately, press Ctrl+C or use the IDE's
-*Stop* button; if the process still does not exit, terminate the server JVM with your operating
-system's process tools. Review the application's shutdown code so that it closes executors and
-other background work cleanly.
+Whether to wait or to stop is up to you: a thread finishing its work ends the task when it is done,
+while an idle executor thread never will. To stop now, press Ctrl+C or use the IDE's *Stop* button.
+Either way, the listed threads usually point to a shutdown the application is missing.
 
 On a server the JVM is usually killed, so these threads go unnoticed, but they also prevent the
 web application from being stopped or redeployed cleanly.
@@ -456,7 +457,8 @@ edited the source, not `build/berlioz-dev/webapp`. Java changes need a restart.
 
 **`appRun` keeps running after ENTER, or warns about threads still running**: the web application
 has non-daemon threads still active (see *Running the server*). Wait for them to finish, or stop the
-task with Ctrl+C. Review their shutdown in a `ServletContextListener.contextDestroyed()`.
+task with Ctrl+C (idle executor threads never finish), then stop them in a
+`ServletContextListener.contextDestroyed()`.
 
 **ENTER doesn't stop the server**: the console doesn't forward input (some IDE run windows); use Ctrl+C
 or the IDE's *Stop* button.

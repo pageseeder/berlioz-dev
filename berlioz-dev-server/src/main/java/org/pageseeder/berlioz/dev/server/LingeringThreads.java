@@ -53,19 +53,25 @@ final class LingeringThreads {
 
   /**
    * Describes the threads for the console, flagging those started by the web application and
-   * showing where each one is, ignoring JDK frames when possible.
+   * showing where each one is, ignoring JDK frames when possible. It only informs: whether to wait
+   * for the threads or to stop the task is left to the developer.
    */
   static String describe(List<Thread> threads, ClassLoader webapp) {
     StringBuilder message = new StringBuilder("[WARNING] Non-daemon thread(s) still running after the Berlioz dev server stopped,"
-        + " which would keep the JVM running:\n");
+        + " which keep the JVM, and so the Gradle task, running:\n");
     Map<Thread, StackTraceElement[]> traces = Thread.getAllStackTraces();
+    boolean idleExecutor = false;
     for (Thread thread : threads) {
+      StackTraceElement[] trace = traces.getOrDefault(thread, thread.getStackTrace());
+      idleExecutor |= isIdleExecutor(trace);
       message.append("  \"").append(thread.getName()).append('"');
       if (isFromWebapp(thread, webapp)) message.append(" (started by the web application)");
-      message.append(where(traces.getOrDefault(thread, thread.getStackTrace()))).append('\n');
+      message.append(where(trace)).append('\n');
     }
-    message.append("The JVM will stay running while these threads are alive. Review their shutdown"
-        + " (e.g. in ServletContextListener.contextDestroyed); press Ctrl+C or stop the Gradle task to end it now.");
+    message.append("The task ends once they finish");
+    if (idleExecutor) message.append(", but idle executor threads wait for tasks and never finish on their own");
+    message.append(". Press Ctrl+C or stop the Gradle task to end it now.\n")
+        .append("They should be stopped with the web application (e.g. in ServletContextListener.contextDestroyed).");
     return message.toString();
   }
 
@@ -86,12 +92,20 @@ final class LingeringThreads {
     for (StackTraceElement frame : trace) {
       if (!isJdk(frame.getClassName())) return " at " + frame;
     }
+    if (isIdleExecutor(trace)) return ": idle executor thread (its ExecutorService was not shut down)";
+    return " at " + trace[0];
+  }
+
+  /** Whether the thread is a JDK executor thread waiting for tasks, which only ends on shutdown. */
+  static boolean isIdleExecutor(StackTraceElement[] trace) {
+    if (trace == null) return false;
     for (StackTraceElement frame : trace) {
+      if (!isJdk(frame.getClassName())) return false;
       if (frame.getClassName().equals("java.util.concurrent.ThreadPoolExecutor") && frame.getMethodName().equals("getTask")) {
-        return ": idle executor thread (its ExecutorService was not shut down)";
+        return true;
       }
     }
-    return " at " + trace[0];
+    return false;
   }
 
   private static boolean isJdk(String className) {
