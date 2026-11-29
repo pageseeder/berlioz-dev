@@ -48,15 +48,13 @@ To try changes in an app without publishing, from the app: `./gradlew appRun --i
 
 ## Releasing
 
-The modules are published to a private GitLab package registry, whose URL is the `gitlabMavenUrl` Gradle
-property. Without it, `publish` has no repository to publish to.
+The modules are published manually to a private GitLab package registry. Set `gitlabMavenUrl` and
+`gitlabPrivateToken` in `~/.gradle/gradle.properties`, then run `./gradlew clean build publish`.
+The published version comes from `gradle.properties`; both modules and the plugin marker must use
+that version. Without `gitlabMavenUrl`, `publish` has no remote repository to publish to.
 
-- **Manually**: set `gitlabMavenUrl` and `gitlabPrivateToken` in `~/.gradle/gradle.properties`, then run
-  `./gradlew clean build publish -Pversion=0.1.0`.
-- **From GitLab CI**: in a GitLab copy of this repository, pushing a tag named after the version (e.g.
-  `0.1.0`) builds, tests and publishes both modules, overriding `version` with the tag. Set the
-  `ORG_GRADLE_PROJECT_gitlabMavenUrl` CI variable, and allow the project's job token to write to the
-  registry. Pushing a tag to GitHub does not publish anything.
+Tag the commit used for publication with a `v` prefix (for example, `v0.3.0` for version `0.3.0`).
+The `v` is part of the Git tag, not the Maven version. Pushing a tag does not publish the packages.
 
 ## Licence
 
