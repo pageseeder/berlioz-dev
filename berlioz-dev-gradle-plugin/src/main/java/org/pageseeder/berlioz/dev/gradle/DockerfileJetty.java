@@ -36,17 +36,30 @@ record DockerfileJetty(String jettyVersion, boolean hasStartCommand, Set<String>
     Set<String> modules = new LinkedHashSet<>();
     Map<String, String> properties = new LinkedHashMap<>();
     Map<String, String> variables = new LinkedHashMap<>();
+    Map<String, DockerfileJetty> stages = new LinkedHashMap<>();
+    String stageName = null;
     for (String instruction : instructions(dockerfile)) {
       int space = instruction.indexOf(' ');
       String keyword = (space < 0 ? instruction : instruction.substring(0, space)).toUpperCase();
       String rest = space < 0 ? "" : instruction.substring(space + 1).trim();
       switch (keyword) {
         case "FROM" -> {
+          if (stageName != null) {
+            stages.put(stageName, new DockerfileJetty(jettyVersion, hasStart,
+                new LinkedHashSet<>(modules), new LinkedHashMap<>(properties)));
+          }
           List<String> words = words(rest, variables);
           String image = words.stream().filter(w -> !w.startsWith("--")).findFirst().orElse("");
+          stageName = null;
+          for (int i = 0; i + 1 < words.size(); i++) {
+            if (words.get(i).equalsIgnoreCase("AS")) stageName = words.get(i + 1);
+          }
+          DockerfileJetty base = stages.get(image);
           Matcher m = FROM_JETTY.matcher(image);
-          // Only the last stage counts; a non-Jetty last stage has no Jetty version
-          jettyVersion = m.find() ? m.group(1) : null;
+          jettyVersion = base != null ? base.jettyVersion() : m.find() ? m.group(1) : null;
+          hasStart = base != null && base.hasStartCommand();
+          modules = new LinkedHashSet<>(base == null ? Set.of() : base.modules());
+          properties = new LinkedHashMap<>(base == null ? Map.of() : base.properties());
         }
         case "ENV", "ARG" -> {
           List<String> words = words(rest, variables);

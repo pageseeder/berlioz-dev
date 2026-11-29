@@ -72,10 +72,40 @@ class DockerfileJettyTest {
 
   @Test
   void withoutStartCommandOrJettyImage() {
-    DockerfileJetty jetty = DockerfileJetty.parse("FROM jetty:12.0.41 AS build\nFROM eclipse-temurin:21\nCMD [\"java\"]\n");
+    DockerfileJetty jetty = DockerfileJetty.parse("FROM jetty:12.0.41 AS build\n"
+        + "RUN java -jar start.jar --add-modules=forwarded\n"
+        + "FROM eclipse-temurin:21\nCMD [\"java\"]\n");
     assertNull(jetty.jettyVersion());
     assertFalse(jetty.hasStartCommand());
     assertTrue(jetty.modules().isEmpty());
+  }
+
+  @Test
+  void ignoresJettyConfigurationFromAnEarlierUnrelatedStage() {
+    DockerfileJetty jetty = DockerfileJetty.parse(String.join("\n",
+        "FROM jetty:12.0.30 AS build",
+        "RUN java -jar start.jar --add-modules=forwarded jetty.httpConfig.sendServerVersion=false",
+        "FROM jetty:12.0.41",
+        "RUN java -jar start.jar --add-modules=ee8-annotations",
+        ""));
+    assertEquals("12.0.41", jetty.jettyVersion());
+    assertTrue(jetty.hasStartCommand());
+    assertEquals(List.of("ee8-annotations"), List.copyOf(jetty.modules()));
+    assertTrue(jetty.properties().isEmpty());
+  }
+
+  @Test
+  void inheritsJettyConfigurationFromNamedStage() {
+    DockerfileJetty jetty = DockerfileJetty.parse(String.join("\n",
+        "FROM jetty:12.0.41 AS configured",
+        "RUN java -jar start.jar --add-modules=forwarded jetty.httpConfig.sendServerVersion=false",
+        "FROM configured AS final",
+        "RUN java -jar start.jar --add-modules=ee8-annotations",
+        ""));
+    assertEquals("12.0.41", jetty.jettyVersion());
+    assertTrue(jetty.hasStartCommand());
+    assertEquals(List.of("forwarded", "ee8-annotations"), List.copyOf(jetty.modules()));
+    assertEquals(Map.of("jetty.httpConfig.sendServerVersion", "false"), jetty.properties());
   }
 
   @Test
