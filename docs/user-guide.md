@@ -147,13 +147,14 @@ threads keep the JVM, and so the Gradle task, running; the server does not termi
 
 ```
 [WARNING] Non-daemon thread(s) still running after the Berlioz dev server stopped, which keep the JVM, and so the Gradle task, running:
-  "accounts.data" (started by the web application): idle executor thread (its ExecutorService was not shut down)
-The task ends once they finish, but idle executor threads wait for tasks and never finish on their own. Press Ctrl+C or stop the Gradle task to end it now.
+  "accounts.data" (started by the web application): idle executor thread (waiting for tasks)
+The task ends once these threads finish. Idle executor workers may stay alive until their executor is shut down or an idle timeout expires. Press Ctrl+C or stop the Gradle task to end it now.
 They should be stopped with the web application (e.g. in ServletContextListener.contextDestroyed).
 ```
 
-Whether to wait or to stop is up to you: a thread finishing its work ends the task when it is done,
-while an idle executor thread never will. To stop now, press Ctrl+C or use the IDE's *Stop* button.
+Whether to wait or to stop is up to you: the task ends when the last non-daemon thread finishes.
+An idle executor worker may finish after its configured timeout, or stay alive waiting for tasks.
+To stop now, press Ctrl+C or use the IDE's *Stop* button.
 Either way, the listed threads usually point to a shutdown the application is missing.
 
 On a server the JVM is usually killed, so these threads go unnoticed, but they also prevent the
@@ -457,7 +458,8 @@ edited the source, not `build/berlioz-dev/webapp`. Java changes need a restart.
 
 **`appRun` keeps running after ENTER, or warns about threads still running**: the web application
 has non-daemon threads still active (see *Running the server*). Wait for them to finish, or stop the
-task with Ctrl+C (idle executor threads never finish), then stop them in a
+task with Ctrl+C. Idle executor workers may remain alive until their executor is shut down or an
+idle timeout expires; stop them when the web application is destroyed in a
 `ServletContextListener.contextDestroyed()`.
 
 **ENTER doesn't stop the server**: the console doesn't forward input (some IDE run windows); use Ctrl+C

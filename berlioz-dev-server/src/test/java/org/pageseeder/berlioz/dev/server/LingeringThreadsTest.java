@@ -92,7 +92,8 @@ class LingeringThreadsTest {
       sleep(100);
       String message = LingeringThreads.describe(List.of(worker), webapp);
       assertTrue(message.contains("\"accounts.data\" (started by the web application): idle executor thread"), message);
-      assertTrue(message.contains("idle executor threads wait for tasks and never finish on their own"), message);
+      assertTrue(message.contains("Idle executor workers may stay alive until their executor is shut down"
+          + " or an idle timeout expires"), message);
     } finally {
       executor.shutdownNow();
     }
@@ -106,8 +107,8 @@ class LingeringThreadsTest {
     try {
       String message = LingeringThreads.describe(List.of(busy), null);
       assertTrue(message.contains("\"test-busy\" at "), message);
-      assertTrue(message.contains("The task ends once they finish. Press Ctrl+C"), message);
-      assertFalse(message.contains("never finish"), message);
+      assertTrue(message.contains("The task ends once these threads finish. Press Ctrl+C"), message);
+      assertFalse(message.contains("Idle executor workers"), message);
     } finally {
       release.countDown();
       busy.join();

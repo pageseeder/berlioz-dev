@@ -68,9 +68,10 @@ final class LingeringThreads {
       if (isFromWebapp(thread, webapp)) message.append(" (started by the web application)");
       message.append(where(trace)).append('\n');
     }
-    message.append("The task ends once they finish");
-    if (idleExecutor) message.append(", but idle executor threads wait for tasks and never finish on their own");
-    message.append(". Press Ctrl+C or stop the Gradle task to end it now.\n")
+    message.append("The task ends once these threads finish.");
+    if (idleExecutor) message.append(" Idle executor workers may stay alive until their executor is shut down"
+        + " or an idle timeout expires.");
+    message.append(" Press Ctrl+C or stop the Gradle task to end it now.\n")
         .append("They should be stopped with the web application (e.g. in ServletContextListener.contextDestroyed).");
     return message.toString();
   }
@@ -85,14 +86,14 @@ final class LingeringThreads {
 
   /**
    * Where the thread is: the first frame outside the JDK; otherwise, for a JDK executor waiting for
-   * tasks, that it is an idle executor thread (its executor was not shut down); otherwise the top frame.
+   * tasks, that it is an idle executor thread; otherwise the top frame.
    */
   static String where(StackTraceElement[] trace) {
     if (trace == null || trace.length == 0) return "";
     for (StackTraceElement frame : trace) {
       if (!isJdk(frame.getClassName())) return " at " + frame;
     }
-    if (isIdleExecutor(trace)) return ": idle executor thread (its ExecutorService was not shut down)";
+    if (isIdleExecutor(trace)) return ": idle executor thread (waiting for tasks)";
     return " at " + trace[0];
   }
 
