@@ -140,15 +140,20 @@ Press ENTER to stop.
 **Press ENTER to stop** (Ctrl+C also works). The ports are checked after it stops, and a warning is
 printed if one is still held.
 
-Once stopped with ENTER, the server also checks for non-daemon threads that are still running, usually
-started by the web application and not stopped with it (an executor or a cache that is never shut
-down). They would keep the JVM, and so the Gradle task, running, so it lists them and exits anyway:
+Once stopped with ENTER, the server gives non-daemon threads two seconds to finish. It then lists any
+still running, usually started by the web application and not stopped with it (an executor or a cache
+still writing data). These threads keep the JVM, and so the Gradle task, running:
 
 ```
 [WARNING] Non-daemon thread(s) still running after the Berlioz dev server stopped, which would keep the JVM running:
   "accounts.data" (started by the web application): idle executor thread (its ExecutorService was not shut down)
-Stop them when the web application is stopped (e.g. in ServletContextListener.contextDestroyed); exiting anyway.
+The JVM will stay running while these threads are alive. Review their shutdown (e.g. in ServletContextListener.contextDestroyed); press Ctrl+C or stop the Gradle task to end it now.
 ```
+
+Wait for important work to finish if needed. To stop immediately, press Ctrl+C or use the IDE's
+*Stop* button; if the process still does not exit, terminate the server JVM with your operating
+system's process tools. Review the application's shutdown code so that it closes executors and
+other background work cleanly.
 
 On a server the JVM is usually killed, so these threads go unnoticed, but they also prevent the
 web application from being stopped or redeployed cleanly.
@@ -450,8 +455,8 @@ edited the source, not `build/berlioz-dev/webapp`. Java changes need a restart.
 `clean`; move it with `keystore.set(layout.projectDirectory.file("local/dev-keystore.p12"))`.
 
 **`appRun` keeps running after ENTER, or warns about threads still running**: the web application
-leaves non-daemon threads behind (see *Running the server*); shut them down in a
-`ServletContextListener.contextDestroyed()`.
+has non-daemon threads still active (see *Running the server*). Wait for them to finish, or stop the
+task with Ctrl+C. Review their shutdown in a `ServletContextListener.contextDestroyed()`.
 
 **ENTER doesn't stop the server**: the console doesn't forward input (some IDE run windows); use Ctrl+C
 or the IDE's *Stop* button.

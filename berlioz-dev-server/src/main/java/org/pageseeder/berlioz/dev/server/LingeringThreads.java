@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * Finds the non-daemon threads still running once the server has stopped: they keep the JVM, and
@@ -25,9 +26,14 @@ final class LingeringThreads {
    * period, which lets threads that are about to finish do so; returns as soon as there are none.
    */
   static List<Thread> find(Duration grace) throws InterruptedException {
+    return find(grace, LingeringThreads::current);
+  }
+
+  /** Allows the polling behavior to be checked without counting the test runner's threads. */
+  static List<Thread> find(Duration grace, Supplier<List<Thread>> threads) throws InterruptedException {
     long deadline = System.nanoTime() + grace.toNanos();
     while (true) {
-      List<Thread> lingering = current();
+      List<Thread> lingering = threads.get();
       if (lingering.isEmpty() || System.nanoTime() >= deadline) return lingering;
       Thread.sleep(POLL_INTERVAL_MS);
     }
@@ -58,8 +64,8 @@ final class LingeringThreads {
       if (isFromWebapp(thread, webapp)) message.append(" (started by the web application)");
       message.append(where(traces.getOrDefault(thread, thread.getStackTrace()))).append('\n');
     }
-    message.append("Stop them when the web application is stopped (e.g. in ServletContextListener.contextDestroyed);"
-        + " exiting anyway.");
+    message.append("The JVM will stay running while these threads are alive. Review their shutdown"
+        + " (e.g. in ServletContextListener.contextDestroyed); press Ctrl+C or stop the Gradle task to end it now.");
     return message.toString();
   }
 

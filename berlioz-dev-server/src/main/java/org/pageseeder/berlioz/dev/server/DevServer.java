@@ -80,7 +80,8 @@ import org.eclipse.jetty.util.ssl.SslContextFactory;
  * <p>Press ENTER to stop the server (end of input is ignored, so it keeps running when started
  * without an interactive console); it also stops on interrupt. Once stopped, it warns about any
  * port that has not been released and, when stopped with ENTER, about any non-daemon thread still
- * running (usually started by the web application and not stopped with it), then exits anyway.
+ * running (usually started by the web application and not stopped with it). These threads are
+ * allowed to finish rather than being terminated by the launcher.
  */
 public final class DevServer {
 
@@ -281,18 +282,17 @@ public final class DevServer {
     if (shuttingDown.get()) return;
     // Stopped with ENTER: let the console listener finish stopping (port check)
     if (stopped.get()) console.join();
-    exitIfThreadsLinger(webappLoader);
+    reportLingeringThreads(webappLoader);
   }
 
   /**
-   * Exits when non-daemon threads (typically started by the web application and not stopped with
-   * it) would otherwise keep the JVM, and so the Gradle task, running after the server has stopped.
+   * Reports non-daemon threads (typically started by the web application and not stopped with it)
+   * that keep the JVM, and so the Gradle task, running after the server has stopped.
    */
-  private static void exitIfThreadsLinger(ClassLoader webappLoader) throws InterruptedException {
+  private static void reportLingeringThreads(ClassLoader webappLoader) throws InterruptedException {
     List<Thread> lingering = LingeringThreads.find(LINGERING_THREADS_GRACE);
     if (lingering.isEmpty()) return;
     System.err.println(LingeringThreads.describe(lingering, webappLoader));
-    System.exit(0);
   }
 
   /**

@@ -40,7 +40,16 @@ class LingeringThreadsTest {
   void waitsForThreadsFinishingDuringGracePeriod() throws Exception {
     Thread finishing = new Thread(() -> sleep(200), "test-finishing");
     finishing.start();
-    assertFalse(LingeringThreads.find(Duration.ofSeconds(5)).contains(finishing));
+    long started = System.nanoTime();
+    try {
+      List<Thread> found = LingeringThreads.find(Duration.ofSeconds(5),
+          () -> finishing.isAlive() ? List.of(finishing) : List.of());
+      assertTrue(found.isEmpty());
+      assertTrue(Duration.ofNanos(System.nanoTime() - started).compareTo(Duration.ofSeconds(2)) < 0,
+          "The scan should return shortly after the thread finishes");
+    } finally {
+      finishing.join();
+    }
   }
 
   @Test
