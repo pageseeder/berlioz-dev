@@ -56,6 +56,27 @@ that version. Without `gitlabMavenUrl`, `publish` has no remote repository to pu
 Tag the commit used for publication with a `v` prefix (for example, `v0.3.0` for version `0.3.0`).
 The `v` is part of the Git tag, not the Maven version. Pushing a tag does not publish the packages.
 
+### Gradle Plugin Portal preparation
+
+The plugin module is configured for the Gradle Plugin Portal. Keep the Portal keys in your personal
+`~/.gradle/gradle.properties` (or use `GRADLE_PUBLISH_KEY` and `GRADLE_PUBLISH_SECRET` in CI). To inspect
+the publication tasks without uploading anything, run:
+
+```shell
+./gradlew :berlioz-dev-gradle-plugin:tasks --group "Plugin Portal"
+```
+
+The Portal accepts only final versions. While this project is at `0.5.0-SNAPSHOT`, validate a proposed
+release version without changing `gradle.properties` or uploading an artifact:
+
+```shell
+./gradlew :berlioz-dev-gradle-plugin:publishPlugins --validate-only -Pversion=0.5.0
+```
+
+Before publishing the plugin, make `org.pageseeder.berlioz:berlioz-dev-server` available from a public
+Maven repository at the same version. The `appRun` tasks resolve that launcher from the consuming
+project's repositories; publishing the plugin to the Portal does not publish the launcher.
+
 ## Licence
 
 [Apache License 2.0](LICENSE)

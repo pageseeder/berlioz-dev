@@ -1,5 +1,7 @@
+import org.gradle.plugin.compatibility.compatibility
+
 plugins {
-  `java-gradle-plugin`
+  id("com.gradle.plugin-publish") version "2.2.1"
 }
 
 description = "Gradle plugin running a Berlioz web application locally on embedded Jetty"
@@ -9,12 +11,21 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 gradlePlugin {
+  website = "https://github.com/pageseeder/berlioz-dev"
+  vcsUrl = "https://github.com/pageseeder/berlioz-dev"
+
   plugins {
     create("berliozDev") {
       id = "org.pageseeder.berlioz-dev"
       implementationClass = "org.pageseeder.berlioz.dev.gradle.BerliozDevPlugin"
       displayName = "Berlioz dev server"
       description = project.description
+      tags = listOf("berlioz", "jetty", "webapp", "development")
+      compatibility {
+        features {
+          configurationCache = true
+        }
+      }
     }
   }
 }
