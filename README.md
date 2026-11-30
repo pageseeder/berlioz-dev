@@ -25,17 +25,20 @@ are always released together (version in `gradle.properties`).
 
 ## Using it
 
-In the app's `settings.gradle.kts`, add the GitLab package registry to
-`pluginManagement { repositories { ... } }`, then apply the plugin:
+After a release is published, resolve the plugin from the Gradle Plugin Portal and the launcher from
+Maven Central. The app's `settings.gradle.kts` should include `gradlePluginPortal()` in
+`pluginManagement.repositories` and `mavenCentral()` in its project repositories. Then apply the
+matching plugin version:
 
 ```kotlin
 plugins {
-  id("org.pageseeder.berlioz-dev") version "0.4.0"
+  id("org.pageseeder.berlioz-dev") version "0.5.0"
 }
 ```
 
-The launcher is resolved from the app's own `repositories`, which must include the same registry.
-See the [user guide](docs/user-guide.md) for the details.
+The launcher is resolved from the app's own repositories. Version `0.5.0` is an example of the
+planned release; it is not available until both publications are complete. See the
+[user guide](docs/user-guide.md) for details.
 
 ## Developing
 
@@ -48,12 +51,11 @@ To try changes in an app without publishing, from the app: `./gradlew appRun --i
 
 ## Releasing
 
-The modules are published manually to a private GitLab package registry. Set `gitlabMavenUrl` and
-`gitlabPrivateToken` in `~/.gradle/gradle.properties`, then run `./gradlew clean build publish`.
-The published version comes from `gradle.properties`; both modules and the plugin marker must use
-that version. Without `gitlabMavenUrl`, `publish` has no remote repository to publish to.
+Publish `berlioz-dev-server` to Maven Central, then publish the matching plugin version to the
+Gradle Plugin Portal. The published version comes from `gradle.properties` or a release command's
+`-Pversion` override. Use the same final version for both publications.
 
-Tag the commit used for publication with a `v` prefix (for example, `v0.3.0` for version `0.3.0`).
+Tag the commit used for publication with a `v` prefix (for example, `v0.5.0` for version `0.5.0`).
 The `v` is part of the Git tag, not the Maven version. Pushing a tag does not publish the packages.
 
 ### Gradle Plugin Portal preparation
@@ -81,8 +83,7 @@ project's repositories; publishing the plugin to the Portal does not publish the
 
 Only the `berlioz-dev-server` module needs Maven Central; the Gradle plugin is published separately
 to the Plugin Portal. Gradle stages the server JAR, sources, Javadoc and POM locally. JReleaser
-checks the publication, signs it and uploads it to the Central Portal. The existing private GitLab
-`publish` command does not upload to Central.
+checks the publication, signs it and uploads it to the Central Portal.
 
 To publish, the release operator needs access to the `org.pageseeder.berlioz` namespace in the
 [Central Portal](https://central.sonatype.com/), a Portal user token and a GPG signing key. JReleaser
