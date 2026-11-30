@@ -33,6 +33,7 @@ mode = "FILE"
 [deploy.maven.mavenCentral.sonatype]
 active = "RELEASE"
 url = "https://central.sonatype.com/api/v1/publisher"
+authorization = "BEARER"
 stagingRepositories = ["build/staging-deploy"]
 applyMavenCentralRules = true
 # Upload and validate; publication is a separate action in the Central Portal.

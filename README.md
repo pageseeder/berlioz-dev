@@ -89,8 +89,11 @@ To publish, the release operator needs access to the `org.pageseeder.berlioz` na
 [Central Portal](https://central.sonatype.com/), a Portal user token and a GPG signing key. JReleaser
 reads these from personal `systemProp.jreleaser.*` Gradle properties (as in Berlioz and BZAdmin) or
 CI secrets. Check that the Sonatype properties use `mavencentral` names for the Central Portal
-deployer; older `nexus2`/OSSRH properties do not configure this deployer. The Gradle Plugin Portal
-keys are separate credentials. With `signing.pgp.mode = "FILE"`, set
+deployer; older `nexus2`/OSSRH properties do not configure this deployer. For the Portal Publisher API,
+set `systemProp.jreleaser.mavencentral.sonatype.token` to the Base64 encoding of the Portal user-token
+username and password joined with `:`; replace any existing `sonatype.password` property so it cannot
+override the bearer token. The Gradle Plugin Portal keys are separate credentials. With
+`signing.pgp.mode = "FILE"`, set
 `systemProp.jreleaser.gpg.public.key` and `systemProp.jreleaser.gpg.secret.key` to paths to the
 armored key files, and `systemProp.jreleaser.gpg.passphrase` to the signing passphrase.
 
@@ -112,7 +115,13 @@ server to Central's validation queue:
 
 The JReleaser configuration stops at the upload stage. Review and publish the validated deployment
 in the Central Portal. Once the server is available from Maven Central, publish the matching plugin
-version to the Gradle Plugin Portal.
+version to the Gradle Plugin Portal:
+
+```shell
+./gradlew :berlioz-dev-gradle-plugin:publishPlugins -Pversion=0.5.0
+```
+
+The first Plugin Portal submission undergoes manual review before it becomes available to users.
 
 ## Licence
 
