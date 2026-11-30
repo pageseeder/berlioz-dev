@@ -41,9 +41,8 @@ publishing {
         }
         developers {
           developer {
-            id.set("pageseeder")
-            name.set("PageSeeder developers")
-            url.set("https://github.com/pageseeder")
+            name.set("Christophe Lauret")
+            email.set("clauret@weborganic.com")
           }
         }
         scm {

@@ -2,7 +2,7 @@
 name = "berlioz-dev"
 description = "Gradle plugin and development server for Berlioz web applications"
 tags = ["java", "berlioz", "jetty", "gradle"]
-authors = ["PageSeeder developers"]
+authors = ["Christophe Lauret"]
 license = "Apache-2.0"
 vendor = "Allette Systems"
 
