@@ -77,6 +77,42 @@ Before publishing the plugin, make `org.pageseeder.berlioz:berlioz-dev-server` a
 Maven repository at the same version. The `appRun` tasks resolve that launcher from the consuming
 project's repositories; publishing the plugin to the Portal does not publish the launcher.
 
+### Maven Central preparation
+
+Only the `berlioz-dev-server` module needs Maven Central; the Gradle plugin is published separately
+to the Plugin Portal. Gradle stages the server JAR, sources, Javadoc and POM locally. JReleaser
+checks the publication, signs it and uploads it to the Central Portal. The existing private GitLab
+`publish` command does not upload to Central.
+
+To publish, the release operator needs access to the `org.pageseeder.berlioz` namespace in the
+[Central Portal](https://central.sonatype.com/), a Portal user token and a GPG signing key. JReleaser
+reads these from personal `systemProp.jreleaser.*` Gradle properties (as in Berlioz and BZAdmin) or
+CI secrets. Check that the Sonatype properties use `mavencentral` names for the Central Portal
+deployer; older `nexus2`/OSSRH properties do not configure this deployer. The Gradle Plugin Portal
+keys are separate credentials. With `signing.pgp.mode = "FILE"`, set
+`systemProp.jreleaser.gpg.public.key` and `systemProp.jreleaser.gpg.secret.key` to paths to the
+armored key files, and `systemProp.jreleaser.gpg.passphrase` to the signing passphrase.
+
+While the project is at `0.5.0-SNAPSHOT`, prepare a proposed final version locally without changing
+`gradle.properties` or uploading anything:
+
+```shell
+./gradlew clean :berlioz-dev-server:publishMavenPublicationToStagingRepository -Pversion=0.5.0
+./gradlew jreleaserConfig --deploy -Pversion=0.5.0
+./gradlew jreleaserDeploy --dryrun -Pversion=0.5.0
+```
+
+Inspect `build/staging-deploy/` before uploading. When the final version is ready, upload the staged
+server to Central's validation queue:
+
+```shell
+./gradlew jreleaserDeploy -Pversion=0.5.0
+```
+
+The JReleaser configuration stops at the upload stage. Review and publish the validated deployment
+in the Central Portal. Once the server is available from Maven Central, publish the matching plugin
+version to the Gradle Plugin Portal.
+
 ## Licence
 
 [Apache License 2.0](LICENSE)

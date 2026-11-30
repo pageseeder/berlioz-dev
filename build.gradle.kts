@@ -1,3 +1,8 @@
+plugins {
+  base
+  id("org.jreleaser") version "1.27.0"
+}
+
 // Publishes both modules to the GitLab package registry set by the `gitlabMavenUrl` Gradle property. The plugin
 // resolves `berlioz-dev-server` with its own version, so both must always be published together.
 // The URL is private: keep it out of this repository, in `~/.gradle/gradle.properties` or, in CI, in the
@@ -32,4 +37,8 @@ subprojects {
       }
     }
   }
+}
+
+jreleaser {
+  configFile.set(file("jreleaser.toml"))
 }
