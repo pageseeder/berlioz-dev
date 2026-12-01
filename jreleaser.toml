@@ -1,0 +1,40 @@
+[project]
+name = "berlioz-dev"
+description = "Gradle plugin and development server for Berlioz web applications"
+tags = ["java", "berlioz", "jetty", "gradle"]
+authors = ["Christophe Lauret"]
+license = "Apache-2.0"
+vendor = "Allette Systems"
+
+[project.links]
+homepage = "https://github.com/pageseeder/berlioz-dev"
+documentation = "https://github.com/pageseeder/berlioz-dev/blob/main/README.md"
+license = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+
+[project.languages.java]
+groupId = "org.pageseeder.berlioz"
+
+[release.github]
+owner = "pageseeder"
+name = "berlioz-dev"
+username = "pageseeder"
+branch = "main"
+skipTag = true
+skipRelease = true
+
+[signing]
+active = "ALWAYS"
+
+[signing.pgp]
+active = "ALWAYS"
+armored = true
+mode = "FILE"
+
+[deploy.maven.mavenCentral.sonatype]
+active = "RELEASE"
+url = "https://central.sonatype.com/api/v1/publisher"
+authorization = "BEARER"
+stagingRepositories = ["build/staging-deploy"]
+applyMavenCentralRules = true
+# Upload and validate; publication is a separate action in the Central Portal.
+stage = "UPLOAD"

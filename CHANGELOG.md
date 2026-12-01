@@ -17,6 +17,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   *Debug* action (there is no `appRunWarDebug`).
 - `--war` option of the `DevServer` launcher, mutually exclusive with `--webapp`.
 
+### Changed
+
+- First public release: the plugin is published to the Gradle Plugin Portal and the
+  `berlioz-dev-server` launcher to Maven Central, instead of a private package registry. Apps
+  resolve the plugin with `gradlePluginPortal()` in `pluginManagement` and the launcher with
+  `mavenCentral()` in their own repositories, and no longer need registry credentials.
+
 ## [0.4.0] - 2026-11-30
 
 ### Fixed

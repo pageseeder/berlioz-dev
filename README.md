@@ -60,8 +60,9 @@ are always released together (version in `gradle.properties`).
 
 ## Using it
 
-In the app's `settings.gradle.kts`, add the GitLab package registry to
-`pluginManagement { repositories { ... } }`, then apply the plugin:
+The plugin is published to the Gradle Plugin Portal and its launcher to Maven Central. In the app's
+`settings.gradle.kts`, include `gradlePluginPortal()` in `pluginManagement { repositories { ... } }`
+and `mavenCentral()` in the project repositories, then apply the plugin:
 
 ```kotlin
 plugins {
@@ -69,8 +70,8 @@ plugins {
 }
 ```
 
-The launcher is resolved from the app's own `repositories`, which must include the same registry.
-See the [user guide](docs/user-guide.md) for the details.
+The launcher is resolved from the app's own repositories. See the [user guide](docs/user-guide.md)
+for the details.
 
 ## Developing
 
@@ -83,14 +84,48 @@ To try changes in an app without publishing, from the app: `./gradlew appRun --i
 
 ## Releasing
 
-The modules are published manually to a private GitLab package registry. Set `gitlabMavenUrl` and
-`gitlabPrivateToken` in `~/.gradle/gradle.properties`, then run `./gradlew clean build publish`.
-The published version comes from `gradle.properties`; both modules and the plugin marker must use
-that version. Without `gitlabMavenUrl`, `publish` has no remote repository to publish to.
+`berlioz-dev-server` is published to Maven Central (staged by Gradle, then validated, signed and
+uploaded by JReleaser), and the plugin to the Gradle Plugin Portal. Both use the version in
+`gradle.properties` and must be released together: publish the server first, since the plugin
+resolves it with its own version. The Portal accepts only final versions.
 
-Before publishing, move the changes to a dated section of [CHANGELOG.md](CHANGELOG.md). Tag the
-commit used for publication with a `v` prefix (for example, `v0.3.0` for version `0.3.0`).
-The `v` is part of the Git tag, not the Maven version. Pushing a tag does not publish the packages.
+### Credentials
+
+Keep these in your personal `~/.gradle/gradle.properties` (or CI secrets), never in this repository:
+
+- Gradle Plugin Portal: `gradle.publish.key` and `gradle.publish.secret` (or the
+  `GRADLE_PUBLISH_KEY` and `GRADLE_PUBLISH_SECRET` environment variables).
+- Central Portal: access to the `org.pageseeder.berlioz` namespace in the
+  [Central Portal](https://central.sonatype.com/), and
+  `systemProp.jreleaser.mavencentral.sonatype.token` set to the Base64 encoding of the Portal
+  user-token username and password joined with `:`. Use the `mavencentral` property names (older
+  `nexus2`/OSSRH properties do not configure this deployer), and remove any `sonatype.password`
+  property so it cannot override the bearer token.
+- Signing (`signing.pgp.mode = "FILE"`): `systemProp.jreleaser.gpg.public.key` and
+  `systemProp.jreleaser.gpg.secret.key` (paths to the armored key files) and
+  `systemProp.jreleaser.gpg.passphrase`.
+
+### Steps
+
+1. Move the changes to a dated section of [CHANGELOG.md](CHANGELOG.md), set `version=` in
+   `gradle.properties` to the release version and update the version in the setup examples.
+2. Build, stage the server and check the release without uploading anything:
+
+   ```shell
+   ./gradlew clean build :berlioz-dev-server:publishMavenPublicationToStagingRepository
+   ./gradlew jreleaserDeploy --dryrun
+   ./gradlew :berlioz-dev-gradle-plugin:publishPlugins --validate-only
+   ```
+
+   Inspect `build/staging-deploy/` (JAR, sources, Javadoc, POM).
+3. Upload the server to the Central Portal: `./gradlew jreleaserDeploy`. JReleaser stops at the
+   upload stage: review the validated deployment in the Central Portal and publish it there.
+4. Once the server is available from Maven Central, publish the plugin:
+   `./gradlew :berlioz-dev-gradle-plugin:publishPlugins`. The first submission of a plugin is
+   reviewed manually by the Portal before it becomes available.
+5. Tag the release commit with a `v` prefix (for example, `v0.5.0` for version `0.5.0`; the `v` is
+   not part of the Maven version). Pushing a tag does not publish anything.
+6. Bump `version=` to the next `-SNAPSHOT`.
 
 ## Licence
 

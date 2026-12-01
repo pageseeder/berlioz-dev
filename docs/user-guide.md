@@ -22,47 +22,28 @@ and edit XSLT, configuration and static files while the server runs.
   wrapper with `./gradlew wrapper --gradle-version=8.5` (or later).
 - **Java 17 or later** for the Gradle JVM. The server itself runs on the app's Java toolchain
   (`java { toolchain { ... } }`), or on Gradle's JVM if none is set.
-- Access to the PageSeeder GitLab package registry, where the plugin and its
-  launcher are published.
+- Access to the Gradle Plugin Portal and Maven Central, where the plugin and its launcher are
+  published.
 
 ## Setting up an app
 
 ### 1. Repositories
 
-The plugin is resolved from `pluginManagement`, and the launcher (`berlioz-dev-server`) from the
-project's own repositories, so **both** must include the GitLab registry. In `settings.gradle.kts`:
+The plugin is resolved from the Gradle Plugin Portal, and the launcher (`berlioz-dev-server`) from
+Maven Central. In `settings.gradle.kts`:
 
 ```kotlin
 pluginManagement {
   repositories {
-    maven {
-      name = "mavenGitLab"
-      url = uri(providers.gradleProperty("gitlabMavenUrl").get())
-      credentials(HttpHeaderCredentials::class) {
-        val ciJobToken = System.getenv("CI_JOB_TOKEN")
-        name = if (ciJobToken != null) "Job-Token" else "Private-Token"
-        value = ciJobToken ?: providers.gradleProperty("gitlabPrivateToken").orNull
-      }
-      authentication { create<HttpHeaderAuthentication>("header") }
-    }
     gradlePluginPortal()
   }
 }
 
 dependencyResolutionManagement {
   repositories {
-    add(pluginManagement.repositories.getByName("mavenGitLab"))
     mavenCentral()
   }
 }
-```
-
-Locally, put the URL of the registry and your GitLab personal access token (scope `read_api`) in
-`~/.gradle/gradle.properties` (in CI, set the `ORG_GRADLE_PROJECT_gitlabMavenUrl` variable):
-
-```properties
-gitlabMavenUrl=https://gitlab.example.com/api/v4/projects/<id>/packages/maven
-gitlabPrivateToken=glpat-...
 ```
 
 ### 2. Apply the plugin
@@ -461,7 +442,8 @@ the port in `berliozDev { ... }`.
 **"The org.pageseeder.berlioz-dev plugin requires Gradle 8.5 or later"**: upgrade the Gradle wrapper.
 
 **Cannot resolve `org.pageseeder.berlioz:berlioz-dev-server`**: the project's own repositories
-(not only `pluginManagement`) must include the GitLab registry, and `gitlabPrivateToken` must be set.
+(not only `pluginManagement`) must include Maven Central, and the server must be published there at
+the same version as the plugin.
 
 **Dependency verification failed after an upgrade**: run
 `./gradlew --write-verification-metadata sha256 help` and commit `gradle/verification-metadata.xml`.
