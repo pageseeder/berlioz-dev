@@ -96,11 +96,10 @@ Keep these in your personal `~/.gradle/gradle.properties` (or CI secrets), never
 - Gradle Plugin Portal: `gradle.publish.key` and `gradle.publish.secret` (or the
   `GRADLE_PUBLISH_KEY` and `GRADLE_PUBLISH_SECRET` environment variables).
 - Central Portal: access to the `org.pageseeder.berlioz` namespace in the
-  [Central Portal](https://central.sonatype.com/), and
-  `systemProp.jreleaser.mavencentral.sonatype.token` set to the Base64 encoding of the Portal
-  user-token username and password joined with `:`. Use the `mavencentral` property names (older
-  `nexus2`/OSSRH properties do not configure this deployer), and remove any `sonatype.password`
-  property so it cannot override the bearer token.
+  [Central Portal](https://central.sonatype.com/), and the Portal user token in
+  `systemProp.jreleaser.mavencentral.sonatype.username` and
+  `systemProp.jreleaser.mavencentral.sonatype.password` (the same properties as the other
+  PageSeeder projects released with JReleaser, such as Berlioz).
 - Signing (`signing.pgp.mode = "FILE"`): `systemProp.jreleaser.gpg.public.key` and
   `systemProp.jreleaser.gpg.secret.key` (paths to the armored key files) and
   `systemProp.jreleaser.gpg.passphrase`.

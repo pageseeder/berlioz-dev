@@ -37,14 +37,18 @@ publishing {
         url.set("https://github.com/pageseeder/berlioz-dev")
         licenses {
           license {
-            name.set("The Apache License, Version 2.0")
+            name.set("The Apache Software License, Version 2.0")
             url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
           }
+        }
+        organization {
+          name.set("Allette Systems")
+          url.set("https://www.allette.com.au")
         }
         developers {
           developer {
             name.set("Christophe Lauret")
-            email.set("clauret@weborganic.com")
+            url.set("https://github.com/pageseeder")
           }
         }
         scm {

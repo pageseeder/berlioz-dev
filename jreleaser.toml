@@ -33,7 +33,6 @@ mode = "FILE"
 [deploy.maven.mavenCentral.sonatype]
 active = "RELEASE"
 url = "https://central.sonatype.com/api/v1/publisher"
-authorization = "BEARER"
 stagingRepositories = ["build/staging-deploy"]
 applyMavenCentralRules = true
 # The Central rules turn on checksums (all four algorithms): keep Gradle's .md5, .sha1 and .sha512.
