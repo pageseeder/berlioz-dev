@@ -1,7 +1,7 @@
 # Berlioz dev server
 
 Gradle plugin (`org.pageseeder.berlioz-dev`) running a Berlioz web application locally on embedded
-Jetty 12 (EE8), replacing Gretty. It adds `appRun` / `appRunDebug` (debugger on port 5005), configured
+Jetty 12 (EE8), replacing Gretty. It adds `appRun` / `appRunDebug` (debugger on port 5005) and `appRunWar` (the packaged WAR), configured
 with the `berliozDev { ... }` extension, and runs the WAR's classpath minus `providedRuntime`.
 Optional Jetty modules (`ee8-annotations`, `forwarded`, `requestlog`, `session-store-file`) match the
 production setup, and `jettyConfig` compares the local Jetty configuration with the app's Dockerfile.

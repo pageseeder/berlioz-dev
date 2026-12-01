@@ -174,6 +174,41 @@ class BerliozDevPluginFunctionalTest {
     }
   }
 
+  @ParameterizedTest(name = "Gradle {0}")
+  @MethodSource("gradleVersions")
+  void runsWarAsPackaged(String gradleVersion) throws IOException {
+    Files.createDirectories(projectDir.resolve("src/main/webapp"));
+    Files.writeString(projectDir.resolve("settings.gradle.kts"), "rootProject.name = \"sample\"\n");
+    Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",
+        "plugins { id(\"org.pageseeder.berlioz-dev\") }",
+        "version = \"1.2.3\"",
+        "// No repository to resolve the launcher from: the task is still stored in the configuration cache",
+        "tasks.named<JavaExec>(\"appRunWar\") { classpath = files() }",
+        "tasks.register(\"printArgs\") {",
+        "  val args = tasks.named<JavaExec>(\"appRunWar\").map { t -> t.argumentProviders.flatMap { it.asArguments() } }",
+        "  doLast { println(\"ARGS=\" + args.get()) }",
+        "}",
+        ""));
+
+    BuildResult tasks = run(gradleVersion, "tasks", "--group=berlioz", "--configuration-cache");
+    assertTrue(tasks.getOutput().contains("appRunWar - "), tasks.getOutput());
+    assertTrue(!tasks.getOutput().contains("appRunWarDebug"), tasks.getOutput());
+
+    // The WAR is built first
+    String dryRun = run(gradleVersion, "appRunWar", "--dry-run", "--configuration-cache").getOutput();
+    assertTrue(dryRun.contains(":war SKIPPED"), dryRun);
+    assertTrue(dryRun.contains(":appRunWar SKIPPED"), dryRun);
+
+    String output = run(gradleVersion, "printArgs").getOutput();
+    Path root = projectDir.toRealPath();
+    assertTrue(output.contains("--war=" + root.resolve("build/libs/sample-1.2.3.war")), output);
+    assertTrue(output.contains("--temp-dir=" + root.resolve("build/berlioz-dev/appRunWar")), output);
+    // Everything else is in the WAR
+    assertTrue(!output.contains("--webapp"), output);
+    assertTrue(!output.contains("--classpath"), output);
+    assertTrue(!output.contains("--token"), output);
+  }
+
   private BuildResult run(String gradleVersion, String... arguments) {
     return runner(gradleVersion, arguments).build();
   }

@@ -13,17 +13,29 @@ import org.gradle.api.provider.Property;
 import org.gradle.api.provider.SetProperty;
 import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
+import org.gradle.api.tasks.InputFile;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.Optional;
+import org.gradle.api.tasks.PathSensitive;
+import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.process.CommandLineArgumentProvider;
 
 /**
  * Command line arguments of the dev server launcher.
  *
  * <p>The web application classpath is a {@code @Classpath} input so that running the server
- * builds the classes and resolves the libraries first.
+ * builds the classes and resolves the libraries first; likewise, the WAR file is an input so that
+ * the {@code war} task runs first.
+ *
+ * <p>Either the WAR file or the web application directory is served.
  */
 public abstract class DevServerArguments implements CommandLineArgumentProvider {
+
+  /** WAR file served by Jetty (unset to serve the web application directory). */
+  @InputFile
+  @Optional
+  @PathSensitive(PathSensitivity.NONE)
+  public abstract RegularFileProperty getWar();
 
   /** Directory served by Jetty: the staging copy when tokens are replaced, otherwise the source. */
   @Internal
@@ -84,13 +96,18 @@ public abstract class DevServerArguments implements CommandLineArgumentProvider 
   @Override
   public Iterable<String> asArguments() {
     List<String> args = new ArrayList<>();
-    args.add("--webapp=" + getWebappDirectory().get().getAsFile().getAbsolutePath());
-    if (getWebappSource().isPresent()) {
-      args.add("--webapp-source=" + getWebappSource().get().getAsFile().getAbsolutePath());
-      getTokens().get().forEach((name, value) -> args.add("--token=" + name + "=" + value));
-      getFilteredFiles().get().forEach(pattern -> args.add("--filter=" + pattern));
+    if (getWar().isPresent()) {
+      // Classes, libraries and replaced tokens are all in the WAR
+      args.add("--war=" + getWar().get().getAsFile().getAbsolutePath());
+    } else {
+      args.add("--webapp=" + getWebappDirectory().get().getAsFile().getAbsolutePath());
+      if (getWebappSource().isPresent()) {
+        args.add("--webapp-source=" + getWebappSource().get().getAsFile().getAbsolutePath());
+        getTokens().get().forEach((name, value) -> args.add("--token=" + name + "=" + value));
+        getFilteredFiles().get().forEach(pattern -> args.add("--filter=" + pattern));
+      }
+      args.add("--classpath=" + getWebappClasspath().getAsPath());
     }
-    args.add("--classpath=" + getWebappClasspath().getAsPath());
     args.add("--context-path=" + getContextPath().get());
     args.add("--hostname=" + getHostname().get());
     args.add("--http-port=" + getHttpPort().get());

@@ -36,11 +36,12 @@ import org.gradle.util.GradleVersion;
  *   <li>the {@code berliozDevServer} configuration: the launcher and Jetty</li>
  *   <li>{@code appRun}: runs the web application in place</li>
  *   <li>{@code appRunDebug}: same, with a JDWP agent listening on the debug port</li>
+ *   <li>{@code appRunWar}: builds the WAR and runs it as packaged (no reload)</li>
  *   <li>{@code jettyConfig}: shows the Jetty configuration of {@code appRun} and compares it with the
  *       Dockerfile</li>
  * </ul>
  *
- * <p>Both tasks can load environment variables from a {@code .env} file (see
+ * <p>The run tasks can load environment variables from a {@code .env} file (see
  * {@link BerliozDevExtension#getEnv()}).
  *
  * <p>Tokens such as {@code @APP_VERSION@} are replaced in the filtered files of the WAR and of the
@@ -103,9 +104,11 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
     JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
     JavaToolchainService toolchains = project.getExtensions().getByType(JavaToolchainService.class);
 
-    registerRunTask(project, "appRun", "Runs the web application on embedded Jetty", false,
+    registerRunTask(project, "appRun", "Runs the web application on embedded Jetty", RunMode.EXPLODED,
         extension, server, main, configurations, java, toolchains);
-    registerRunTask(project, "appRunDebug", "Runs the web application on embedded Jetty with a debugger port", true,
+    registerRunTask(project, "appRunDebug", "Runs the web application on embedded Jetty with a debugger port",
+        RunMode.DEBUG, extension, server, main, configurations, java, toolchains);
+    registerRunTask(project, "appRunWar", "Builds the WAR and runs it on embedded Jetty", RunMode.WAR,
         extension, server, main, configurations, java, toolchains);
 
     project.getTasks().register(JETTY_CONFIG_TASK_NAME, JettyConfigTask.class, task -> {
@@ -147,7 +150,17 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
     return server;
   }
 
-  private static void registerRunTask(Project project, String name, String description, boolean debug,
+  /** How a run task serves the web application. */
+  private enum RunMode {
+    /** The webapp directory and the classpath, reloading webapp files. */
+    EXPLODED,
+    /** Same as {@link #EXPLODED}, with a debugger port. */
+    DEBUG,
+    /** The WAR built by the {@code war} task, as packaged. */
+    WAR
+  }
+
+  private static void registerRunTask(Project project, String name, String description, RunMode mode,
                                       BerliozDevExtension extension, Configuration server, SourceSet main,
                                       ConfigurationContainer configurations, JavaPluginExtension java,
                                       JavaToolchainService toolchains) {
@@ -166,6 +179,7 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
       Provider<Integer> httpsPort = extension.getHttpsEnabled().flatMap(enabled -> enabled
           ? extension.getHttpsPort()
           : project.getProviders().provider(() -> null));
+      boolean debug = mode == RunMode.DEBUG;
       Provider<Integer> debugPort = debug
           ? extension.getDebugPort()
           : project.getProviders().provider(() -> null);
@@ -181,20 +195,26 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
       task.getJvmArgumentProviders().add(jvmArguments);
 
       DevServerArguments arguments = project.getObjects().newInstance(DevServerArguments.class);
-      // Serve a synchronised copy when there are tokens to replace, otherwise the source in place
-      Provider<Boolean> staged = extension.getTokens().zip(extension.getFilteredFiles(),
-          (tokens, files) -> !tokens.isEmpty() && !files.isEmpty());
-      arguments.getWebappSource().set(staged.flatMap(s -> s
-          ? extension.getWebappDirectory()
-          : project.getObjects().directoryProperty()));
-      arguments.getWebappDirectory().set(staged.flatMap(s -> s
-          ? project.getLayout().getBuildDirectory().dir("berlioz-dev/webapp")
-          : extension.getWebappDirectory()));
-      arguments.getTokens().set(extension.getTokens());
-      arguments.getFilteredFiles().set(extension.getFilteredFiles());
-      arguments.getWebappClasspath().from(main.getOutput(),
-          configurations.named(main.getRuntimeClasspathConfigurationName())
-              .map(runtime -> runtime.minus(configurations.getByName(WarPlugin.PROVIDED_RUNTIME_CONFIGURATION_NAME))));
+      if (mode == RunMode.WAR) {
+        // Also makes the task depend on the war task
+        arguments.getWar().set(project.getTasks().named(WarPlugin.WAR_TASK_NAME, War.class)
+            .flatMap(War::getArchiveFile));
+      } else {
+        // Serve a synchronised copy when there are tokens to replace, otherwise the source in place
+        Provider<Boolean> staged = extension.getTokens().zip(extension.getFilteredFiles(),
+            (tokens, files) -> !tokens.isEmpty() && !files.isEmpty());
+        arguments.getWebappSource().set(staged.flatMap(s -> s
+            ? extension.getWebappDirectory()
+            : project.getObjects().directoryProperty()));
+        arguments.getWebappDirectory().set(staged.flatMap(s -> s
+            ? project.getLayout().getBuildDirectory().dir("berlioz-dev/webapp")
+            : extension.getWebappDirectory()));
+        arguments.getTokens().set(extension.getTokens());
+        arguments.getFilteredFiles().set(extension.getFilteredFiles());
+        arguments.getWebappClasspath().from(main.getOutput(),
+            configurations.named(main.getRuntimeClasspathConfigurationName())
+                .map(runtime -> runtime.minus(configurations.getByName(WarPlugin.PROVIDED_RUNTIME_CONFIGURATION_NAME))));
+      }
       arguments.getContextPath().set(extension.getContextPath());
       arguments.getHostname().set(extension.getHostname());
       arguments.getHttpPort().set(extension.getHttpPort());

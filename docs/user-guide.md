@@ -125,8 +125,9 @@ With Gradle 8.2+, you can also use the assignment syntax: `httpPort = 8999`.
 |---|---|
 | `./gradlew appRun` | Builds the classes and starts the server |
 | `./gradlew appRunDebug` | Same, with a debugger listening on `debugPort` (default 5005) |
+| `./gradlew appRunWar` | Builds the WAR and runs it as packaged (see [Running the WAR](#running-the-war)) |
 
-Both are in the `berlioz` task group (`./gradlew tasks --group berlioz`). Once started, the server
+They are in the `berlioz` task group (`./gradlew tasks --group berlioz`). Once started, the server
 prints its URLs:
 
 ```
@@ -167,6 +168,20 @@ web application from being stopped or redeployed cleanly.
   that is synchronised with the source every 500 ms, so allow half a second.
 - **Java classes and dependencies**: restart the server (`appRun` rebuilds them first).
 - **`.env` file and `berliozDev { ... }` settings**: restart the server.
+
+### Running the WAR
+
+`./gradlew appRunWar` builds the WAR (`build/libs/*.war`) and serves it as packaged, with the same
+settings as `appRun` (ports, HTTPS, `.env`, JVM arguments, Jetty modules). Use it to check the
+packaged application before building the Docker image: the files actually in the WAR, the
+`providedRuntime` exclusions, the libraries in `WEB-INF/lib` and the replaced tokens.
+
+Jetty extracts the WAR into `build/berlioz-dev/appRunWar/webapp`, emptied at each start. Nothing is
+reloaded while it runs: to apply a change, stop the server and run `appRunWar` again (it rebuilds the
+WAR first). For day-to-day development, use `appRun`.
+
+There is no `appRunWarDebug` task: use the IDE's *Debug* action on `appRunWar`, or
+`./gradlew appRunWar --debug-jvm`, which waits for a debugger to attach on port 5005.
 
 ### Running from an IDE
 
@@ -434,7 +449,8 @@ debugged at once, give each one its own `debugPort`.
 
 4. Remove any custom task that replaced `@APP_VERSION@` / `@APP_DATE@`: the plugin does it in the WAR
    and locally.
-5. Run `./gradlew appRun` (the task names are unchanged).
+5. Run `./gradlew appRun` (the task names are unchanged). Gretty's `appRunWar` is also available;
+   the other Gretty tasks (`appRunWarDebug`, `appStart`, `appStop`, ...) are not.
 
 ## Troubleshooting
 

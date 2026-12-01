@@ -32,21 +32,25 @@ import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
 import org.eclipse.jetty.session.FileSessionDataStoreFactory;
+import org.eclipse.jetty.util.IO;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 
 /**
- * Runs an exploded Berlioz web application on embedded Jetty 12 (EE8, javax.servlet) for local
- * development.
+ * Runs a Berlioz web application on embedded Jetty 12 (EE8, javax.servlet) for local development.
  *
- * <p>The web application is served from its source directory, or from a staging copy kept in
- * sync with it when tokens must be replaced, so changes to XSLT, configuration and static files
- * are picked up without a restart; classes and libraries are
- * added to the web application class loader from the given classpath, like WEB-INF/classes and
- * WEB-INF/lib.
+ * <p>An exploded web application ({@code webapp}) is served from its source directory, or from a
+ * staging copy kept in sync with it when tokens must be replaced, so changes to XSLT, configuration
+ * and static files are picked up without a restart; classes and libraries are added to the web
+ * application class loader from the given classpath, like WEB-INF/classes and WEB-INF/lib.
+ *
+ * <p>A WAR file ({@code war}) is served as packaged: Jetty extracts it into {@code temp-dir/webapp},
+ * emptied at each start, and nothing is reloaded while the server runs.
  *
  * <p>Options are given as {@code --name=value} arguments:
  * <ul>
- *   <li>{@code webapp} (required): the web application directory to serve</li>
+ *   <li>{@code webapp}: the web application directory to serve (either this or {@code war} is required)</li>
+ *   <li>{@code war}: the WAR file to serve instead of a directory ({@code webapp-source},
+ *       {@code token} and {@code filter} do not apply, tokens being replaced when the WAR is built)</li>
  *   <li>{@code webapp-source}: if set, this directory is mirrored into {@code webapp} and kept
  *       in sync while the server runs, replacing tokens in the filtered files</li>
  *   <li>{@code token} (repeatable): a {@code NAME=value} pair; {@code @NAME@} is replaced by the
@@ -65,7 +69,8 @@ import org.eclipse.jetty.util.ssl.SslContextFactory;
  *   <li>{@code keystore-password}: defaults to {@code berlioz-dev}</li>
  *   <li>{@code webinf-include-jar-pattern}: which jars are scanned for web fragments and
  *       META-INF/resources</li>
- *   <li>{@code temp-dir}: the Jetty temporary directory for the web application</li>
+ *   <li>{@code temp-dir}: the Jetty temporary directory for the web application (where a WAR
+ *       is extracted)</li>
  *   <li>{@code jetty-log}: the file Jetty logs to, emptied at startup, its warnings and errors
  *       still being printed on standard error; defaults to standard error only (the logs of a
  *       web application with its own SLF4J binding are not affected)</li>
@@ -126,11 +131,19 @@ public final class DevServer {
         System.err.println("[WARNING] Unable to redirect the Jetty logs to " + file + ": Jetty is not using jetty-slf4j-impl");
       }
     }
-    Path webapp = Path.of(required(options, "webapp")).toAbsolutePath();
+    String warOption = options.get("war");
+    Path war = warOption == null || warOption.isBlank() ? null : Path.of(warOption).toAbsolutePath();
+    if (war != null && options.containsKey("webapp")) {
+      throw new IllegalArgumentException("Options war and webapp are mutually exclusive");
+    }
+    if (war != null && !Files.isRegularFile(war)) {
+      throw new IllegalArgumentException("WAR file not found: " + war);
+    }
+    Path webapp = war == null ? Path.of(required(options, "webapp")).toAbsolutePath() : null;
 
     WebappSync sync = null;
     String sourceOption = options.get("webapp-source");
-    if (sourceOption != null && !sourceOption.isBlank()) {
+    if (webapp != null && sourceOption != null && !sourceOption.isBlank()) {
       Path source = Path.of(sourceOption).toAbsolutePath();
       if (!Files.isDirectory(source)) {
         throw new IllegalArgumentException("Web application source directory not found: " + source);
@@ -139,7 +152,7 @@ public final class DevServer {
           multiOptions.getOrDefault("filter", List.of()));
       sync.mirror();
     }
-    if (!Files.isDirectory(webapp)) {
+    if (webapp != null && !Files.isDirectory(webapp)) {
       throw new IllegalArgumentException("Web application directory not found: " + webapp);
     }
     String hostname = options.getOrDefault("hostname", "localhost").trim();
@@ -211,7 +224,11 @@ public final class DevServer {
     String contextPath = options.getOrDefault("context-path", "/");
     WebAppContext context = new WebAppContext();
     context.setContextPath(contextPath);
-    context.setBaseResourceAsPath(webapp);
+    if (war != null) {
+      context.setWar(war.toString());
+    } else {
+      context.setBaseResourceAsPath(webapp);
+    }
     // The web application uses its own SLF4J binding: hide Jetty's, which it would otherwise find and fail to load
     String jettyLogging = JettyLog.implementationLocation();
     if (jettyLogging != null) context.addServerClassMatcher(new ClassMatcher(jettyLogging));
@@ -227,6 +244,8 @@ public final class DevServer {
     if (tempDir != null && !tempDir.isBlank()) {
       File dir = new File(tempDir).getAbsoluteFile();
       Files.createDirectories(dir.toPath());
+      // Jetty only extracts the WAR again if it is newer than the previous copy: always start afresh
+      if (war != null) IO.delete(dir.toPath().resolve("webapp"));
       context.setTempDirectory(dir);
     }
     // Do not lock static files (allows editing them while the server runs)
@@ -272,6 +291,7 @@ public final class DevServer {
       ready.append("  https://").append(hostname).append(':').append(httpsPort).append(contextPath)
           .append("  (self-signed certificate)\n");
     }
+    if (war != null) ready.append("WAR: ").append(war).append(" (rebuild and restart to apply changes)\n");
     if (!modules.isEmpty()) ready.append("Jetty modules: ").append(String.join(", ", modules)).append('\n');
     if (jettyLog != null) ready.append("Jetty logs: ").append(jettyLog).append(" (warnings and errors shown here too)\n");
     if (requestLog != null) ready.append("Request log: ").append(requestLog).append('\n');
