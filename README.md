@@ -11,7 +11,8 @@ The plugin replaces `@APP_VERSION@` (the project version) and `@APP_DATE@` in
 a copy of `src/main/webapp` kept in sync every 500 ms.
 
 **See the [user guide](docs/user-guide.md)** for setup, configuration, HTTPS, `.env` files,
-debugging, migrating from Gretty and troubleshooting.
+debugging, migrating from Gretty and troubleshooting, and the [changelog](CHANGELOG.md) for what
+changed in each version.
 
 ## Modules
 
@@ -30,7 +31,7 @@ In the app's `settings.gradle.kts`, add the GitLab package registry to
 
 ```kotlin
 plugins {
-  id("org.pageseeder.berlioz-dev") version "0.4.0"
+  id("org.pageseeder.berlioz-dev") version "0.5.0"
 }
 ```
 
@@ -53,7 +54,8 @@ The modules are published manually to a private GitLab package registry. Set `gi
 The published version comes from `gradle.properties`; both modules and the plugin marker must use
 that version. Without `gitlabMavenUrl`, `publish` has no remote repository to publish to.
 
-Tag the commit used for publication with a `v` prefix (for example, `v0.3.0` for version `0.3.0`).
+Before publishing, move the changes to a dated section of [CHANGELOG.md](CHANGELOG.md). Tag the
+commit used for publication with a `v` prefix (for example, `v0.3.0` for version `0.3.0`).
 The `v` is part of the Git tag, not the Maven version. Pushing a tag does not publish the packages.
 
 ## Licence

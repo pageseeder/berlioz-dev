@@ -1,0 +1,72 @@
+# Changelog
+
+All notable changes to the `org.pageseeder.berlioz-dev` plugin and the `berlioz-dev-server` launcher,
+which are always released together with the same version.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.5.0] - 2026-12-02
+
+### Added
+
+- `appRunWar` task: builds the WAR and runs it as packaged, with the same settings as `appRun`
+  (ports, HTTPS, `.env`, JVM arguments, Jetty modules), to check the packaged application before
+  building the Docker image. The WAR is extracted into `build/berlioz-dev/appRunWar/webapp`, emptied
+  at each start; nothing is reloaded while it runs. Debug it with `--debug-jvm` or the IDE's
+  *Debug* action (there is no `appRunWarDebug`).
+- `--war` option of the `DevServer` launcher, mutually exclusive with `--webapp`.
+
+## [0.4.0] - 2026-11-30
+
+### Fixed
+
+- The task no longer hangs silently when the web application leaves non-daemon threads running
+  after the server stops: these threads are reported with where they come from and what they are
+  doing, idle executor workers are told apart, and the developer can wait for them or stop the task.
+
+## [0.3.0] - 2026-11-30
+
+### Added
+
+- Optional Jetty modules matching the production setup (`berliozDev.jettyModules`):
+  `ee8-annotations`, `forwarded`, `requestlog` and `session-store-file`, using the launcher's Jetty
+  version.
+- `jettyConfig` task: shows the local Jetty configuration as `start.jar` options and compares it with
+  the app's Dockerfile, following multi-stage builds (unrelated stages are ignored, named base
+  stages are inherited).
+
+## [0.2.0] - 2026-11-28
+
+### Added
+
+- `jettyLog` setting (default `build/berlioz-dev/jetty.log`): Jetty's own logs go to this file, with
+  warnings and errors still shown in the console; the web application's SLF4J binding is not
+  affected.
+
+### Fixed
+
+- Stopping the server with ENTER no longer causes "Broken pipe" errors in Gradle: only the first
+  line of console input is forwarded to the server.
+
+## [0.1.0] - 2026-11-25
+
+Initial release, replacing Gretty.
+
+### Added
+
+- `org.pageseeder.berlioz-dev` Gradle plugin with the `berliozDev` extension and the `appRun` and
+  `appRunDebug` tasks, running a Berlioz web application on embedded Jetty 12 (EE8).
+- Replacement of `@APP_VERSION@` and `@APP_DATE@` tokens in the filtered files, both in the WAR and
+  locally, with webapp changes applied without a restart.
+- `hostname` setting, used for the URLs and the self-signed HTTPS certificate (recreated when the
+  host name changes).
+- `.env` file and required environment variables (`env`, `requiredEnv`).
+- Port checks before the server starts and after it stops, naming the process that holds a port.
+- Configuration cache support, and a clear error on Gradle versions older than 8.5.
+
+[0.5.0]: ../../compare/v0.4.0...v0.5.0
+[0.4.0]: ../../compare/v0.3.0...v0.4.0
+[0.3.0]: ../../compare/v0.2.0...v0.3.0
+[0.2.0]: ../../compare/v0.1.0...v0.2.0
+[0.1.0]: ../../releases/tag/v0.1.0
