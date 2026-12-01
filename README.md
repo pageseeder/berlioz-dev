@@ -1,14 +1,48 @@
 # Berlioz dev server
 
-Gradle plugin (`org.pageseeder.berlioz-dev`) running a Berlioz web application locally on embedded
-Jetty 12 (EE8), replacing Gretty. It adds `appRun` / `appRunDebug` (debugger on port 5005) and `appRunWar` (the packaged WAR), configured
-with the `berliozDev { ... }` extension, and runs the WAR's classpath minus `providedRuntime`.
-Optional Jetty modules (`ee8-annotations`, `forwarded`, `requestlog`, `session-store-file`) match the
-production setup, and `jettyConfig` compares the local Jetty configuration with the app's Dockerfile.
+A Gradle plugin (`org.pageseeder.berlioz-dev`) that runs a [Berlioz](https://github.com/pageseeder/berlioz)
+web application on your machine the way it runs in production. Edit a stylesheet, reload the page,
+and see the change.
 
-The plugin replaces `@APP_VERSION@` (the project version) and `@APP_DATE@` in
-`WEB-INF/config/config.xml`, both in the WAR and locally: `appRun` serves `build/berlioz-dev/webapp`,
-a copy of `src/main/webapp` kept in sync every 500 ms.
+## Why
+
+Berlioz is PageSeeder's Java web framework. A Berlioz application is a WAR (`javax.servlet`) whose
+pages are produced by Java generators and rendered with XSLT, configured in XML under `WEB-INF`.
+In production, it usually runs in a Docker image on Jetty 12 (EE8).
+
+This plugin runs such an app locally, with a small launcher built for Berlioz apps:
+
+- `./gradlew appRun` builds the classes and starts the app on embedded Jetty 12 (EE8), the same
+  Jetty as the Docker image.
+- XSLT, configuration and static files are applied without a restart, including the files where
+  `@APP_VERSION@` and `@APP_DATE@` are replaced.
+- `appRunDebug` adds a debugger on port 5005, and `appRunWar` runs the packaged WAR as it will be
+  deployed.
+- The same Jetty modules as production can be enabled (`ee8-annotations`, `forwarded`,
+  `requestlog`, `session-store-file`), and `jettyConfig` compares the local Jetty configuration with
+  the app's Dockerfile.
+- HTTPS (with a self-signed certificate), `.env` files and required environment variables are
+  built in.
+
+## Goal and design principles
+
+The goal is a local server that behaves like production and stays out of the way during
+development.
+
+- **Close to production.** The same Jetty version and modules as the Docker image, the WAR's
+  classpath minus `providedRuntime`, and the same token replacement in the WAR and locally.
+  Differences are visible: `jettyConfig` reports them instead of hiding them.
+- **Conventions over configuration.** A Berlioz app needs no settings to start; everything in
+  `berliozDev { ... }` has a sensible default.
+- **Few tasks.** A new need becomes a setting, not a task, unless it is truly a different way of
+  running the app.
+- **A fast edit loop.** Webapp files are synchronised every 500 ms, so XSLT and configuration
+  changes apply on the next request; only Java changes need a restart.
+- **Clear failures.** A port already in use names the process holding it, missing environment
+  variables are listed before the server starts, and threads left running by the app are reported
+  rather than hanging the build silently.
+- **A well-behaved Gradle plugin.** Compatible with the configuration cache, it runs the server in
+  a separate JVM on the app's Java toolchain, so the Gradle JVM never loads Jetty or the app.
 
 **See the [user guide](docs/user-guide.md)** for setup, configuration, HTTPS, `.env` files,
 debugging, migrating from Gretty and troubleshooting, and the [changelog](CHANGELOG.md) for what
