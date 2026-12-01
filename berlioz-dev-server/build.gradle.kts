@@ -25,6 +25,8 @@ dependencies {
 }
 
 // Gradle stages the server locally; JReleaser validates, signs and uploads those files to Central.
+val stagingDir = rootProject.layout.buildDirectory.dir("staging-deploy")
+
 publishing {
   publications {
     create<MavenPublication>("maven") {
@@ -56,8 +58,17 @@ publishing {
   repositories {
     maven {
       name = "Staging"
-      url = uri(rootProject.layout.buildDirectory.dir("staging-deploy"))
+      url = uri(stagingDir)
     }
+  }
+}
+
+// Central requires .md5 and .sha1; Gradle also writes .sha256 and .sha512 and cannot drop only one of
+// them. Keep .sha512 and remove the redundant .sha256 (JReleaser `checksums = false` keeps them out).
+tasks.named("publishMavenPublicationToStagingRepository") {
+  val dir = stagingDir
+  doLast {
+    dir.get().asFile.walk().filter { it.isFile && it.name.endsWith(".sha256") }.forEach { it.delete() }
   }
 }
 
