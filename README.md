@@ -6,9 +6,9 @@ and see the change.
 
 ## Why
 
-Berlioz is PageSeeder's Java web framework. A Berlioz application is a WAR (`javax.servlet`) whose
-pages are produced by Java generators and rendered with XSLT, configured in XML under `WEB-INF`.
-In production, it usually runs in a Docker image on Jetty 12 (EE8).
+Berlioz is a simple, Java-based web framework that uses XSLT for rendering and a URI template notation to 
+allocate services. It is implemented as a set of servlets. Berlioz developers usually run their apps as
+on a local Jetty server. In production, it usually runs in a Docker image on Jetty 12 (EE8).
 
 This plugin runs such an app locally, with a small launcher built for Berlioz apps:
 
