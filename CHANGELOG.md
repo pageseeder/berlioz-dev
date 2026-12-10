@@ -6,6 +6,18 @@ which are always released together with the same version.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `appRun` and `appRunDebug` lay out the webapp's jars as `WEB-INF/lib`, as in the WAR, so the web
+  application can list them (`ServletContext.getResourcePaths("/WEB-INF/lib/")`): bzadmin's list of
+  libraries (Berlioz `ListLibraries`) was empty. The jars are hard-linked (or copied) into
+  `build/berlioz-dev/<task>-lib/WEB-INF/lib`, emptied at each start, and Jetty combines that
+  directory with the webapp directory; compiled classes stay on the class loader's extra classpath.
+- `--webinf-lib` option of the `DevServer` launcher for this directory; without it, the jars are only
+  added to the class loader, as before.
+
 ## [0.5.0] - 2026-12-02
 
 ### Added

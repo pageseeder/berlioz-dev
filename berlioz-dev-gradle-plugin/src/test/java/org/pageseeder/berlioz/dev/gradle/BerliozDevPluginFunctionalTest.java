@@ -73,6 +73,8 @@ class BerliozDevPluginFunctionalTest {
     assertTrue(output.contains("berlioz-dev/webapp,"), output);
     assertTrue(output.contains("--token=APP_VERSION=1.2.3"), output);
     assertTrue(output.contains("--filter=WEB-INF/config/config.xml"), output);
+    // The jars are laid out as WEB-INF/lib outside the Jetty temp directory
+    assertTrue(output.contains("--webinf-lib=" + projectDir.toRealPath().resolve("build/berlioz-dev/appRun-lib")), output);
     assertTrue(output.contains("--jetty-log=" + projectDir.toRealPath().resolve("build/berlioz-dev/jetty.log")), output);
   }
 
@@ -206,6 +208,7 @@ class BerliozDevPluginFunctionalTest {
     // Everything else is in the WAR
     assertTrue(!output.contains("--webapp"), output);
     assertTrue(!output.contains("--classpath"), output);
+    assertTrue(!output.contains("--webinf-lib"), output);
     assertTrue(!output.contains("--token"), output);
   }
 

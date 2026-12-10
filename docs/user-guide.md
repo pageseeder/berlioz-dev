@@ -356,6 +356,11 @@ rather than `src/main/webapp`. Always edit the source: changes made to the copy 
 To serve `src/main/webapp` directly, turn replacement off with `tokens.empty()` (this also turns it
 off in the WAR).
 
+The jars of the webapp classpath are laid out in `build/berlioz-dev/appRun-lib/WEB-INF/lib`
+(`appRunDebug-lib` for `appRunDebug`), emptied at each start, and Jetty combines that directory with
+the webapp directory. The application sees them in `WEB-INF/lib`, as in the WAR: bzadmin lists them,
+for example. Compiled classes are added to the class loader directly.
+
 ## HTTPS and host names
 
 HTTPS is enabled by default with a self-signed certificate, created on the first run in the

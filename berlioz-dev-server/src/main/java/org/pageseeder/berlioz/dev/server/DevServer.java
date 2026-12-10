@@ -33,6 +33,7 @@ import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
 import org.eclipse.jetty.session.FileSessionDataStoreFactory;
 import org.eclipse.jetty.util.IO;
+import org.eclipse.jetty.util.resource.ResourceFactory;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 
 /**
@@ -41,7 +42,9 @@ import org.eclipse.jetty.util.ssl.SslContextFactory;
  * <p>An exploded web application ({@code webapp}) is served from its source directory, or from a
  * staging copy kept in sync with it when tokens must be replaced, so changes to XSLT, configuration
  * and static files are picked up without a restart; classes and libraries are added to the web
- * application class loader from the given classpath, like WEB-INF/classes and WEB-INF/lib.
+ * application class loader from the given classpath, like WEB-INF/classes; with {@code webinf-lib},
+ * its jars are laid out in a {@code WEB-INF/lib} directory combined with the web application, as in
+ * the WAR, so that the web application can list them.
  *
  * <p>A WAR file ({@code war}) is served as packaged: Jetty extracts it into {@code temp-dir/webapp},
  * emptied at each start, and nothing is reloaded while the server runs.
@@ -58,6 +61,9 @@ import org.eclipse.jetty.util.ssl.SslContextFactory;
  *   <li>{@code filter} (repeatable): an Ant-style pattern of the files in which tokens are
  *       replaced, relative to the web application (e.g. {@code WEB-INF/config/config.xml})</li>
  *   <li>{@code classpath}: the web application classpath, using the platform path separator</li>
+ *   <li>{@code webinf-lib}: if set, a directory, emptied at each start, in which the jars of the
+ *       classpath are laid out as {@code WEB-INF/lib} (hard-linked, or copied) and combined with the
+ *       web application directory; otherwise they are only added to the class loader</li>
  *   <li>{@code context-path}: defaults to {@code /}</li>
  *   <li>{@code hostname}: the host name of the URLs printed at startup and of the self-signed
  *       certificate; defaults to {@code localhost}</li>
@@ -224,18 +230,29 @@ public final class DevServer {
     String contextPath = options.getOrDefault("context-path", "/");
     WebAppContext context = new WebAppContext();
     context.setContextPath(contextPath);
+    String classpath = options.get("classpath");
+    List<String> extraClasspath = classpath == null || classpath.isBlank() ? List.of() : WebInfLib.split(classpath);
+    WebInfLib webInfLib = null;
     if (war != null) {
       context.setWar(war.toString());
     } else {
-      context.setBaseResourceAsPath(webapp);
+      String webInfLibOption = options.get("webinf-lib");
+      if (webInfLibOption != null && !webInfLibOption.isBlank() && !extraClasspath.isEmpty()) {
+        webInfLib = WebInfLib.create(Path.of(webInfLibOption), extraClasspath);
+        extraClasspath = webInfLib.extraClasspath();
+        ResourceFactory resources = context.getResourceFactory();
+        // The web application first, so that its own files win
+        context.setBaseResource(ResourceFactory.combine(resources.newResource(webapp),
+            resources.newResource(webInfLib.root())));
+      } else {
+        context.setBaseResourceAsPath(webapp);
+      }
     }
     // The web application uses its own SLF4J binding: hide Jetty's, which it would otherwise find and fail to load
     String jettyLogging = JettyLog.implementationLocation();
     if (jettyLogging != null) context.addServerClassMatcher(new ClassMatcher(jettyLogging));
-    String classpath = options.get("classpath");
-    if (classpath != null && !classpath.isBlank()) {
-      context.setExtraClasspath(toExtraClasspath(classpath));
-    }
+    String extra = toExtraClasspath(extraClasspath);
+    if (!extra.isEmpty()) context.setExtraClasspath(extra);
     String jarPattern = options.get("webinf-include-jar-pattern");
     if (jarPattern != null && !jarPattern.isBlank()) {
       context.setAttribute("org.eclipse.jetty.server.webapp.WebInfIncludeJarPattern", jarPattern);
@@ -290,6 +307,10 @@ public final class DevServer {
     if (httpsPort != null) {
       ready.append("  https://").append(hostname).append(':').append(httpsPort).append(contextPath)
           .append("  (self-signed certificate)\n");
+    }
+    if (webInfLib != null) {
+      ready.append("Libraries: ").append(webInfLib.jars().size()).append(" in ")
+          .append(webInfLib.root().resolve("WEB-INF").resolve("lib")).append('\n');
     }
     if (war != null) ready.append("WAR: ").append(war).append(" (rebuild and restart to apply changes)\n");
     if (!modules.isEmpty()) ready.append("Jetty modules: ").append(String.join(", ", modules)).append('\n');
@@ -439,10 +460,10 @@ public final class DevServer {
     }
   }
 
-  /** Converts a platform classpath to Jetty's comma-separated extra classpath (skipping missing entries). */
-  private static String toExtraClasspath(String classpath) {
+  /** Converts classpath entries to Jetty's comma-separated extra classpath (skipping missing entries). */
+  private static String toExtraClasspath(List<String> classpath) {
     List<String> entries = new ArrayList<>();
-    for (String entry : classpath.split(File.pathSeparator)) {
+    for (String entry : classpath) {
       if (!entry.isBlank() && new File(entry).exists()) entries.add(entry);
     }
     return String.join(",", entries);

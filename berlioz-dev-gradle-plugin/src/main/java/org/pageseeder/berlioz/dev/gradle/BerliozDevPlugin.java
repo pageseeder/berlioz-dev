@@ -49,7 +49,8 @@ import org.gradle.util.GradleVersion;
  *
  * <p>The web application classpath is the same as the WAR's WEB-INF/classes and WEB-INF/lib:
  * the main output plus the runtime classpath, without {@code providedRuntime} dependencies
- * (Jetty provides the servlet API).
+ * (Jetty provides the servlet API). The jars are laid out in {@code build/berlioz-dev/<task>-lib/WEB-INF/lib},
+ * combined with the webapp directory, so that the web application can list them as in the WAR.
  *
  * <p>Requires Gradle {@value #MINIMUM_GRADLE_VERSION} or later.
  */
@@ -214,6 +215,8 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
         arguments.getWebappClasspath().from(main.getOutput(),
             configurations.named(main.getRuntimeClasspathConfigurationName())
                 .map(runtime -> runtime.minus(configurations.getByName(WarPlugin.PROVIDED_RUNTIME_CONFIGURATION_NAME))));
+        // Not in the temp directory, which Jetty deletes at each start and stop
+        arguments.getWebInfLib().set(project.getLayout().getBuildDirectory().dir("berlioz-dev/" + name + "-lib"));
       }
       arguments.getContextPath().set(extension.getContextPath());
       arguments.getHostname().set(extension.getHostname());

@@ -77,6 +77,10 @@ public abstract class DevServerArguments implements CommandLineArgumentProvider 
   @Internal
   public abstract DirectoryProperty getTempDirectory();
 
+  /** Directory in which the launcher lays out the jars as {@code WEB-INF/lib} (not with a WAR). */
+  @Internal
+  public abstract DirectoryProperty getWebInfLib();
+
   /** File the Jetty logs are written to (unset for standard error). */
   @Internal
   public abstract RegularFileProperty getJettyLog();
@@ -107,6 +111,9 @@ public abstract class DevServerArguments implements CommandLineArgumentProvider 
         getFilteredFiles().get().forEach(pattern -> args.add("--filter=" + pattern));
       }
       args.add("--classpath=" + getWebappClasspath().getAsPath());
+      if (getWebInfLib().isPresent()) {
+        args.add("--webinf-lib=" + getWebInfLib().get().getAsFile().getAbsolutePath());
+      }
     }
     args.add("--context-path=" + getContextPath().get());
     args.add("--hostname=" + getHostname().get());
