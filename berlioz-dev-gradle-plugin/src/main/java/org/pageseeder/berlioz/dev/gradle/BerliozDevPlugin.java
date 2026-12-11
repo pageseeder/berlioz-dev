@@ -56,18 +56,26 @@ import org.gradle.util.GradleVersion;
  */
 public abstract class BerliozDevPlugin implements Plugin<Project> {
 
+  /** Name of the extension: {@value}. */
   public static final String EXTENSION_NAME = "berliozDev";
 
+  /** Name of the configuration of the launcher, Jetty and optional module jars: {@value}. */
   public static final String CONFIGURATION_NAME = "berliozDevServer";
 
+  /** Main class of the launcher, run in the server JVM. */
   public static final String LAUNCHER_MAIN_CLASS = "org.pageseeder.berlioz.dev.server.DevServer";
 
   /** The oldest Gradle version the functional tests run against. */
   public static final String MINIMUM_GRADLE_VERSION = "8.5";
 
+  /** Name of the task comparing the Jetty configuration with the Dockerfile: {@value}. */
   public static final String JETTY_CONFIG_TASK_NAME = "jettyConfig";
 
   private static final String LAUNCHER_MODULE = "org.pageseeder.berlioz:berlioz-dev-server";
+
+  /** Creates the plugin; Gradle instantiates it when it is applied. */
+  public BerliozDevPlugin() {
+  }
 
   @Override
   public void apply(Project project) {

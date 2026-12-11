@@ -123,6 +123,12 @@ public final class DevServer {
     }
   }
 
+  /**
+   * Starts the server and waits for ENTER, or the end of the standard input, to stop it.
+   *
+   * @param args the {@code --name=value} options described in the class documentation
+   * @throws Exception if the server cannot be started or stopped
+   */
   public static void main(String[] args) throws Exception {
     Map<String, List<String>> multiOptions = parse(args);
     Map<String, String> options = new HashMap<>();

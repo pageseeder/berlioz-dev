@@ -16,16 +16,26 @@ import org.gradle.process.CommandLineArgumentProvider;
  */
 public abstract class DevServerJvmArguments implements CommandLineArgumentProvider {
 
+  /** Creates the arguments; Gradle instantiates them and the plugin sets their values. */
+  public DevServerJvmArguments() {
+  }
+
+  /** {@return the Berlioz mode, passed as {@code -Dberlioz.mode} (unset for Berlioz's default)} */
   @Input
   @Optional
   public abstract Property<String> getMode();
 
+  /** {@return the Berlioz application data directory, passed as {@code -Dberlioz.appdata} (optional)} */
   @Internal
   public abstract DirectoryProperty getAppdata();
 
+  /** {@return the additional JVM arguments} */
   @Input
   public abstract ListProperty<String> getJvmArgs();
 
+  /**
+   * {@return the Berlioz system properties, then the additional JVM arguments}
+   */
   @Override
   public Iterable<String> asArguments() {
     List<String> args = new ArrayList<>();

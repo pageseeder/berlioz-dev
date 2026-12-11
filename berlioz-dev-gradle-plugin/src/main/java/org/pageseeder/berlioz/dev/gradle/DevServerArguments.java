@@ -31,76 +31,93 @@ import org.gradle.process.CommandLineArgumentProvider;
  */
 public abstract class DevServerArguments implements CommandLineArgumentProvider {
 
-  /** WAR file served by Jetty (unset to serve the web application directory). */
+  /** Creates the arguments; Gradle instantiates them and the plugin sets their values. */
+  public DevServerArguments() {
+  }
+
+  /** {@return the WAR file served by Jetty (unset to serve the web application directory)} */
   @InputFile
   @Optional
   @PathSensitive(PathSensitivity.NONE)
   public abstract RegularFileProperty getWar();
 
-  /** Directory served by Jetty: the staging copy when tokens are replaced, otherwise the source. */
+  /** {@return the directory served by Jetty: the staging copy when tokens are replaced, otherwise the source} */
   @Internal
   public abstract DirectoryProperty getWebappDirectory();
 
-  /** Source directory mirrored into the web application directory (unset to serve the source in place). */
+  /** {@return the source directory mirrored into the web application directory (unset to serve the source in place)} */
   @Internal
   public abstract DirectoryProperty getWebappSource();
 
+  /** {@return the tokens replaced in the filtered files, by name (not with a WAR)} */
   @Input
   public abstract MapProperty<String, String> getTokens();
 
+  /** {@return the patterns of the files in which tokens are replaced (not with a WAR)} */
   @Input
   public abstract ListProperty<String> getFilteredFiles();
 
+  /** {@return the web application classpath: classes and jars of {@code WEB-INF} (not with a WAR)} */
   @Classpath
   public abstract ConfigurableFileCollection getWebappClasspath();
 
+  /** {@return the context path of the web application} */
   @Input
   public abstract Property<String> getContextPath();
 
+  /** {@return the host name of the server URLs and of the self-signed certificate} */
   @Input
   public abstract Property<String> getHostname();
 
+  /** {@return the HTTP port} */
   @Input
   public abstract Property<Integer> getHttpPort();
 
+  /** {@return the HTTPS port (unset to disable HTTPS)} */
   @Input
   @Optional
   public abstract Property<Integer> getHttpsPort();
 
+  /** {@return the PKCS12 keystore for HTTPS, created if it does not exist} */
   @Internal
   public abstract RegularFileProperty getKeystore();
 
+  /** {@return the pattern of the jars scanned for web fragments and resources (unset for Jetty's default)} */
   @Input
   @Optional
   public abstract Property<String> getWebInfIncludeJarPattern();
 
+  /** {@return Jetty's temporary directory, emptied at each start and stop} */
   @Internal
   public abstract DirectoryProperty getTempDirectory();
 
-  /** Directory in which the launcher lays out the jars as {@code WEB-INF/lib} (not with a WAR). */
+  /** {@return the directory in which the launcher lays out the jars as {@code WEB-INF/lib} (not with a WAR)} */
   @Internal
   public abstract DirectoryProperty getWebInfLib();
 
-  /** File the Jetty logs are written to (unset for standard error). */
+  /** {@return the file the Jetty logs are written to (unset for standard error)} */
   @Internal
   public abstract RegularFileProperty getJettyLog();
 
-  /** Optional Jetty modules (see {@link JettyModule}). */
+  /** {@return the optional Jetty modules (see {@link JettyModule})} */
   @Input
   public abstract SetProperty<String> getJettyModules();
 
-  /** File of the {@code requestlog} module. */
+  /** {@return the file of the {@code requestlog} module} */
   @Internal
   public abstract RegularFileProperty getRequestLog();
 
-  /** Whether sessions are saved in the {@link #getSessionStore() session directory}, without the module. */
+  /** {@return whether sessions are saved in the {@link #getSessionStore() session directory}, without the module} */
   @Input
   public abstract Property<Boolean> getPersistentSessions();
 
-  /** Directory of the saved sessions ({@code session-store-file} module or persistent sessions). */
+  /** {@return the directory of the saved sessions ({@code session-store-file} module or persistent sessions)} */
   @Internal
   public abstract DirectoryProperty getSessionStore();
 
+  /**
+   * {@return the {@code --name=value} options of the launcher}
+   */
   @Override
   public Iterable<String> asArguments() {
     List<String> args = new ArrayList<>();

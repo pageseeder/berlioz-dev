@@ -12,42 +12,50 @@ import org.gradle.api.provider.SetProperty;
  */
 public abstract class BerliozDevExtension {
 
+  /** Creates the extension; Gradle instantiates it and the plugin sets its conventions. */
+  public BerliozDevExtension() {
+  }
+
   /**
    * Host name of the server URLs, e.g. {@code developer.localhost} (default: {@code localhost}):
    * used in the URLs printed at startup and in the self-signed certificate, which is created
    * again when it does not cover this name. The server still listens on all interfaces; browsers
    * resolve {@code *.localhost} to the loopback address, other names need a hosts file entry.
+   *
+   * @return the host name of the server URLs
    */
   public abstract Property<String> getHostname();
 
-  /** HTTP port (default: 8080). */
+  /** {@return the HTTP port (default: 8080)} */
   public abstract Property<Integer> getHttpPort();
 
-  /** Whether to also listen on HTTPS with a self-signed certificate (default: true). */
+  /** {@return whether to also listen on HTTPS with a self-signed certificate (default: true)} */
   public abstract Property<Boolean> getHttpsEnabled();
 
-  /** HTTPS port (default: 8443). */
+  /** {@return the HTTPS port (default: 8443)} */
   public abstract Property<Integer> getHttpsPort();
 
-  /** JDWP port used by {@code appRunDebug} (default: 5005). */
+  /** {@return the JDWP port used by {@code appRunDebug} (default: 5005)} */
   public abstract Property<Integer> getDebugPort();
 
-  /** Context path of the web application (default: {@code /}). */
+  /** {@return the context path of the web application (default: {@code /})} */
   public abstract Property<String> getContextPath();
 
-  /** Berlioz mode, passed as {@code -Dberlioz.mode} (default: none, Berlioz uses its own default). */
+  /** {@return the Berlioz mode, passed as {@code -Dberlioz.mode} (default: none, Berlioz uses its own default)} */
   public abstract Property<String> getMode();
 
-  /** Berlioz application data directory, passed as {@code -Dberlioz.appdata} (default: none). */
+  /** {@return the Berlioz application data directory, passed as {@code -Dberlioz.appdata} (default: none)} */
   public abstract DirectoryProperty getAppdata();
 
-  /** Web application source directory (default: {@code src/main/webapp}). */
+  /** {@return the web application source directory (default: {@code src/main/webapp})} */
   public abstract DirectoryProperty getWebappDirectory();
 
   /**
    * Tokens replaced in the {@link #getFilteredFiles() filtered files}: {@code @NAME@} is replaced
    * by the value, both in the WAR and in the web application run by {@code appRun}
    * (default: {@code APP_VERSION} = project version, {@code APP_DATE} = today in ISO format).
+   *
+   * @return the tokens to replace, by name
    */
   public abstract MapProperty<String, String> getTokens();
 
@@ -57,6 +65,8 @@ public abstract class BerliozDevExtension {
    *
    * <p>When tokens are replaced, {@code appRun} serves a copy of the web application in
    * {@code build/berlioz-dev/webapp} kept in sync with the source directory while it runs.
+   *
+   * @return the patterns of the files in which tokens are replaced
    */
   public abstract ListProperty<String> getFilteredFiles();
 
@@ -64,6 +74,8 @@ public abstract class BerliozDevExtension {
    * Pattern of the jars scanned for {@code web-fragment.xml} and {@code META-INF/resources},
    * set as the {@code org.eclipse.jetty.server.webapp.WebInfIncludeJarPattern} context attribute
    * (default: none, Jetty's own default).
+   *
+   * @return the pattern of the jars to scan
    */
   public abstract Property<String> getWebInfIncludeJarPattern();
 
@@ -71,6 +83,8 @@ public abstract class BerliozDevExtension {
    * PKCS12 keystore for HTTPS; created with a self-signed certificate for {@link #getHostname()
    * the host name} and localhost if it does not exist (default: {@code build/berlioz-dev/keystore.p12}). Keep it outside the build
    * directory to avoid accepting a new certificate after each clean.
+   *
+   * @return the keystore file
    */
   public abstract RegularFileProperty getKeystore();
 
@@ -78,13 +92,15 @@ public abstract class BerliozDevExtension {
    * A {@code .env} file whose variables are set in the environment of the server process
    * (default: none). Variables already set in the environment take precedence; blank values are
    * ignored. Read each time the server starts.
+   *
+   * @return the {@code .env} file
    */
   public abstract RegularFileProperty getEnv();
 
-  /** Environment variables to warn about when the server starts without them (default: none). */
+  /** {@return the environment variables to warn about when the server starts without them (default: none)} */
   public abstract ListProperty<String> getRequiredEnv();
 
-  /** Additional JVM arguments for the server. */
+  /** {@return the additional JVM arguments for the server} */
   public abstract ListProperty<String> getJvmArgs();
 
   /**
@@ -93,10 +109,12 @@ public abstract class BerliozDevExtension {
    * printed on the console (default:
    * {@code build/berlioz-dev/jetty.log}). To log to the console instead, clear the convention: {@code jettyLog.convention(null as RegularFile?)}.
    * Logs of the web application itself (its own SLF4J binding, e.g. Logback) are not affected.
+   *
+   * @return the Jetty log file
    */
   public abstract RegularFileProperty getJettyLog();
 
-  /** Overrides the Jetty version of the launcher (default: none, the launcher's own version). */
+  /** {@return the Jetty version overriding the launcher's (default: none, the launcher's own version)} */
   public abstract Property<String> getJettyVersion();
 
   /**
@@ -114,6 +132,8 @@ public abstract class BerliozDevExtension {
    * and {@code console-capture} are accepted and ignored, so the list of a Dockerfile can be copied as is,
    * except for {@code ssl} and {@code https} ({@link #getHttpsEnabled()}).
    * The {@code jettyConfig} task compares them with the Dockerfile.
+   *
+   * @return the names of the Jetty modules to enable
    */
   public abstract SetProperty<String> getJettyModules();
 
@@ -129,6 +149,8 @@ public abstract class BerliozDevExtension {
    * <p>A local convenience, independent of production: the {@code jettyConfig} task does not report it
    * as a difference with the Dockerfile. To match a Dockerfile that saves sessions in files, add the
    * {@code session-store-file} module to {@link #getJettyModules()} instead (same effect).
+   *
+   * @return whether sessions are kept across restarts
    */
   public abstract Property<Boolean> getPersistentSessions();
 
@@ -136,6 +158,8 @@ public abstract class BerliozDevExtension {
    * The Dockerfile the {@code jettyConfig} task compares the local Jetty configuration with: its
    * {@code start.jar} options ({@code --add-modules} and {@code jetty.*} properties) and the version
    * of its {@code jetty} base image (default: {@code Dockerfile} in the project directory).
+   *
+   * @return the Dockerfile to compare with
    */
   public abstract RegularFileProperty getDockerfile();
 
