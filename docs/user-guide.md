@@ -306,6 +306,44 @@ backslashes, `ENV` and `ARG` variables), so an unquoted `\.jar\$` is reported as
 `start.jar` options are compared: environment variables, JVM options and the files the image adds
 to `$JETTY_BASE` are not.
 
+### Default servlet and JSP
+
+Jetty applies its default descriptor (`webdefault-ee8.xml`) to every web application, both locally
+and in the Docker image. Where Berlioz recommends otherwise, the web application should override it
+itself, so that it behaves the same everywhere; the server warns at startup when it does not:
+
+| Setting | Jetty's default | Recommended |
+|---|---|---|
+| `dirAllowed` | `true`: directories without a welcome file are listed | `false` |
+| `welcomeServlets` | `false`: a welcome file served by a servlet (e.g. `home.html`) is not found | `true` |
+| `*.jsp`, `*.jspf`, `*.jspx`, `*.xsp` (and upper case) | Jetty's JSP servlet, which responds 500 without JSP support | 404 |
+
+Berlioz Kickstart's web fragment sets `dirAllowed` and `welcomeServlets`. Otherwise, add them to
+`WEB-INF/web.xml`, with the JSP mappings:
+
+```xml
+<context-param>
+  <param-name>org.eclipse.jetty.servlet.Default.dirAllowed</param-name>
+  <param-value>false</param-value>
+</context-param>
+<context-param>
+  <param-name>org.eclipse.jetty.servlet.Default.welcomeServlets</param-name>
+  <param-value>true</param-value>
+</context-param>
+<!-- Replaces the mappings of Jetty's JSP servlet: 404 unless such a file exists -->
+<servlet-mapping>
+  <servlet-name>default</servlet-name>
+  <url-pattern>*.jsp</url-pattern>
+  <url-pattern>*.jspf</url-pattern>
+  <url-pattern>*.jspx</url-pattern>
+  <url-pattern>*.xsp</url-pattern>
+  <url-pattern>*.JSP</url-pattern>
+  <url-pattern>*.JSPF</url-pattern>
+  <url-pattern>*.JSPX</url-pattern>
+  <url-pattern>*.XSP</url-pattern>
+</servlet-mapping>
+```
+
 ## Logs
 
 Jetty's own logs (startup, deployment, request errors it handles) are written to

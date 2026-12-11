@@ -302,6 +302,9 @@ public final class DevServer {
     }, "berlioz-dev-shutdown"));
     if (sync != null) sync.watch();
 
+    String webDefaults = WebDefaults.check(context);
+    if (webDefaults != null) System.err.println(webDefaults);
+
     StringBuilder ready = new StringBuilder("\nBerlioz dev server started:\n");
     ready.append("  http://").append(hostname).append(':').append(httpPort).append(contextPath).append('\n');
     if (httpsPort != null) {

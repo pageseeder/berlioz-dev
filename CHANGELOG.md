@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The launcher warns at startup when the web application keeps Jetty's defaults (`webdefault-ee8.xml`)
+  where Berlioz recommends otherwise: directory listings (`dirAllowed`), welcome files not served by
+  servlets (`welcomeServlets`), and `*.jsp`-like requests going to Jetty's JSP servlet (500 instead of
+  404). These settings come from the web application, so they are the same in production.
+
 ### Fixed
 
 - `appRun` and `appRunDebug` lay out the webapp's jars as `WEB-INF/lib`, as in the WAR, so the web

@@ -1,0 +1,91 @@
+package org.pageseeder.berlioz.dev.server;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.eclipse.jetty.ee8.servlet.DefaultServlet;
+import org.eclipse.jetty.ee8.servlet.ServletHandler;
+import org.eclipse.jetty.ee8.servlet.ServletHolder;
+import org.eclipse.jetty.ee8.webapp.WebAppContext;
+import org.eclipse.jetty.http.pathmap.MatchedResource;
+
+/**
+ * Checks the settings that Jetty's default descriptor ({@code webdefault-ee8.xml}) gives a started
+ * web application against the ones recommended for Berlioz: no directory listings, welcome files
+ * served by servlets, and no JSP servlet.
+ *
+ * <p>They are only reported, not changed: they come from the web application ({@code WEB-INF/web.xml}
+ * or a web fragment such as Berlioz Kickstart's), so it behaves the same in production.
+ */
+final class WebDefaults {
+
+  /** The prefix of the context parameters that override the init parameters of the default servlet. */
+  static final String DEFAULT_SERVLET_PARAMETER = "org.eclipse.jetty.servlet.Default.";
+
+  /** The extensions that {@code webdefault-ee8.xml} maps to its JSP servlet. */
+  static final List<String> JSP_EXTENSIONS = List.of("jsp", "jspf", "jspx", "xsp", "JSP", "JSPF", "JSPX", "XSP");
+
+  /** The name of the JSP servlet in {@code webdefault-ee8.xml}. */
+  private static final String JSP_SERVLET = "jsp";
+
+  private WebDefaults() {
+  }
+
+  /**
+   * @return the warning to print, or {@code null} if the settings are the recommended ones
+   */
+  static String check(WebAppContext context) {
+    List<String> issues = new ArrayList<>();
+    ServletHandler handler = context.getServletHandler();
+    ServletHolder defaultServlet = handler.getServlet("default");
+    // An application may replace the default servlet with its own: its parameters then mean something else
+    if (defaultServlet != null && DefaultServlet.class.getName().equals(defaultServlet.getClassName())) {
+      String dirAllowed = parameter(context, defaultServlet, "dirAllowed");
+      if (isTrue(dirAllowed, true)) {
+        issues.add("dirAllowed is " + display(dirAllowed, "true") + ": directories without a welcome file are"
+            + " listed; set the context parameter " + DEFAULT_SERVLET_PARAMETER + "dirAllowed to false");
+      }
+      String welcomeServlets = parameter(context, defaultServlet, "welcomeServlets");
+      if (!"exact".equals(welcomeServlets) && !isTrue(welcomeServlets, false)) {
+        issues.add("welcomeServlets is " + display(welcomeServlets, "false") + ": welcome files served by a"
+            + " servlet (e.g. home.html) are not found; set the context parameter " + DEFAULT_SERVLET_PARAMETER
+            + "welcomeServlets to true");
+      }
+    }
+    List<String> jsp = new ArrayList<>();
+    for (String extension : JSP_EXTENSIONS) {
+      MatchedResource<ServletHandler.MappedServlet> matched = handler.getMatchedServlet("/berlioz-dev." + extension);
+      if (matched != null && JSP_SERVLET.equals(matched.getResource().getServletHolder().getName())) {
+        jsp.add("*." + extension);
+      }
+    }
+    if (!jsp.isEmpty()) {
+      issues.add(String.join(", ", jsp) + " go to Jetty's JSP servlet (without JSP support: 500 \"JSP support"
+          + " not configured\"); map them to a servlet that returns 404");
+    }
+    if (issues.isEmpty()) return null;
+    StringBuilder warning = new StringBuilder("[WARNING] The web application keeps Jetty's defaults"
+        + " (webdefault-ee8.xml) where Berlioz recommends otherwise; set them in WEB-INF/web.xml or use"
+        + " Berlioz Kickstart, so production behaves the same:");
+    for (String issue : issues) warning.append("\n  - ").append(issue);
+    return warning.toString();
+  }
+
+  /** The value the default servlet sees: the context parameter wins over its own init parameter. */
+  private static String parameter(WebAppContext context, ServletHolder holder, String name) {
+    String value = context.getInitParameter(DEFAULT_SERVLET_PARAMETER + name);
+    return value != null ? value : holder.getInitParameter(name);
+  }
+
+  /** As Jetty's {@code DefaultServlet} reads a boolean parameter. */
+  static boolean isTrue(String value, boolean defaultValue) {
+    if (value == null || value.isEmpty()) return defaultValue;
+    char c = Character.toLowerCase(value.charAt(0));
+    return c == 't' || c == 'y' || c == '1';
+  }
+
+  private static String display(String value, String defaultValue) {
+    return value == null ? defaultValue : value;
+  }
+
+}
