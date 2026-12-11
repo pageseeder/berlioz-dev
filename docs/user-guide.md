@@ -366,12 +366,14 @@ itself, so that it behaves the same everywhere; the server warns at startup when
 | `welcomeServlets` | `false`: a welcome file served by a servlet (e.g. `home.html`) is not found | `true` |
 | `*.jsp`, `*.jspf`, `*.jspx`, `*.xsp` (and upper case) | Jetty's JSP servlet, which responds 500 without JSP support | 404 |
 
-Berlioz Kickstart's web fragment sets `dirAllowed` and `welcomeServlets`. Otherwise, add them to
+Berlioz Kickstart's web fragment sets `dirAllowed` and `welcomeServlets` and, since Berlioz
+0.14.8, maps the JSP extensions to a servlet that responds 404. Otherwise, add them to
 `WEB-INF/web.xml`.
 
 For the JSP extensions, map them to a servlet that always responds 404. Do not map them to the
 `default` servlet: it would serve the source of such a file (the server warns about it too). Jetty's
-own 404 servlet cannot be used, since Jetty hides its classes from the web application, so add a
+own 404 servlet cannot be used, since Jetty hides its classes from the web application. Since
+Berlioz 0.14.8, use `org.pageseeder.berlioz.servlet.NotFoundServlet`; with an older version, add a
 minimal one to the application:
 
 ```java
@@ -383,7 +385,7 @@ public final class NotFoundServlet extends HttpServlet {
 }
 ```
 
-and declare it in `WEB-INF/web.xml` with the context parameters (use the class's full name):
+and declare it in `WEB-INF/web.xml` with the context parameters:
 
 ```xml
 <context-param>
@@ -397,7 +399,7 @@ and declare it in `WEB-INF/web.xml` with the context parameters (use the class's
 <!-- Replaces the mappings of Jetty's JSP servlet: always 404 -->
 <servlet>
   <servlet-name>not-found</servlet-name>
-  <servlet-class>com.example.NotFoundServlet</servlet-class>
+  <servlet-class>org.pageseeder.berlioz.servlet.NotFoundServlet</servlet-class>
 </servlet>
 <servlet-mapping>
   <servlet-name>not-found</servlet-name>
