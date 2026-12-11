@@ -2,6 +2,7 @@ package org.pageseeder.berlioz.dev.server;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -25,6 +26,8 @@ import org.eclipse.jetty.ee8.servlet.ServletHolder;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 class SessionsTest {
@@ -47,12 +50,55 @@ class SessionsTest {
   }
 
   @Test
+  @DisabledOnOs(OS.WINDOWS)
   void makesTheDirectoryPrivate() throws Exception {
     Path store = this.dir.resolve("sessions");
     Files.createDirectories(store);
     Files.setPosixFilePermissions(store, PosixFilePermissions.fromString("rwxr-xr-x"));
     try (Running server = Running.start(store)) {
       assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(store)));
+    }
+  }
+
+  @Test
+  @DisabledOnOs(OS.WINDOWS)
+  void makesItsOwnReadOnlyDirectoryWritableAgain() throws Exception {
+    Path store = this.dir.resolve("sessions");
+    Path other = Files.writeString(Files.createDirectories(store).resolve("not-a-session.txt"), "keep");
+    Files.setPosixFilePermissions(store, PosixFilePermissions.fromString("r-xr-xr-x"));
+    String cookie;
+    try (Running server = Running.start(store)) {
+      assertEquals(store, server.store());
+      cookie = sessionCookie(server.get("/set?value=hello", null));
+    }
+    try (Running server = Running.start(store)) {
+      assertEquals("hello", server.get("/get", cookie).body());
+    }
+    assertEquals("keep", Files.readString(other));
+  }
+
+  @Test
+  void replacesAFileInPlaceOfTheDirectory() throws Exception {
+    Path store = this.dir.resolve("sessions");
+    Files.writeString(store, "not a directory");
+    String cookie;
+    try (Running server = Running.start(store)) {
+      cookie = sessionCookie(server.get("/set?value=hello", null));
+    }
+    assertTrue(Files.isDirectory(store));
+    try (Running server = Running.start(store)) {
+      assertEquals("hello", server.get("/get", cookie).body());
+    }
+  }
+
+  @Test
+  void keepsSessionsInMemoryWhenTheDirectoryCannotBeUsed() throws Exception {
+    Files.writeString(this.dir.resolve("build"), "a file, not a directory");
+    Path store = this.dir.resolve("build/sessions");
+    try (Running server = Running.start(store)) {
+      assertNull(server.store());
+      String cookie = sessionCookie(server.get("/set?value=hello", null));
+      assertEquals("hello", server.get("/get", cookie).body());
     }
   }
 
@@ -134,20 +180,20 @@ class SessionsTest {
     }
   }
 
-  private record Running(Server server, int port, HttpClient client) implements AutoCloseable {
+  private record Running(Server server, int port, HttpClient client, Path store) implements AutoCloseable {
 
     static Running start(Path store) throws Exception {
       Server server = new Server();
       ServerConnector connector = new ServerConnector(server);
       connector.setPort(0);
       server.addConnector(connector);
-      Sessions.store(server, store);
+      Path saved = Sessions.store(server, store);
       ServletContextHandler context = new ServletContextHandler(ServletContextHandler.SESSIONS);
       context.setContextPath("/");
       context.addServlet(new ServletHolder(new SessionServlet()), "/*");
       server.setHandler(context);
       server.start();
-      return new Running(server, connector.getLocalPort(), HttpClient.newHttpClient());
+      return new Running(server, connector.getLocalPort(), HttpClient.newHttpClient(), saved);
     }
 
     HttpResponse<String> get(String path, String cookie) throws Exception {

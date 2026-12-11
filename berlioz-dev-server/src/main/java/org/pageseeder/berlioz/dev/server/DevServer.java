@@ -31,7 +31,6 @@ import org.eclipse.jetty.server.RequestLogWriter;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
-import org.eclipse.jetty.util.IO;
 import org.eclipse.jetty.util.resource.ResourceFactory;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 
@@ -87,7 +86,7 @@ import org.eclipse.jetty.util.ssl.SslContextFactory;
  *   <li>{@code session-store}: the session directory of the {@code session-store-file} module</li>
  *   <li>{@code sessions}: if set, sessions are saved in this directory and kept across restarts, as with
  *       the {@code session-store-file} module (which this directory takes precedence over); it is made
- *       private to the user, and sessions that can no longer be read are deleted</li>
+ *       private to the user where possible, sessions that can no longer be read are deleted, and they are kept in memory if the directory cannot be used</li>
  * </ul>
  *
  * <p>Press ENTER to stop the server (end of input is ignored, so it keeps running when started
@@ -241,7 +240,8 @@ public final class DevServer {
     } else {
       String webInfLibOption = options.get("webinf-lib");
       if (webInfLibOption != null && !webInfLibOption.isBlank() && !extraClasspath.isEmpty()) {
-        webInfLib = WebInfLib.create(Path.of(webInfLibOption), extraClasspath);
+        webInfLib = WebInfLib.create(Path.of(webInfLibOption), extraClasspath, webapp);
+        for (String warning : webInfLib.warnings()) System.err.println("[WARNING] " + warning);
         extraClasspath = webInfLib.extraClasspath();
         ResourceFactory resources = context.getResourceFactory();
         // The web application first, so that its own files win
@@ -265,7 +265,12 @@ public final class DevServer {
       File dir = new File(tempDir).getAbsoluteFile();
       Files.createDirectories(dir.toPath());
       // Jetty only extracts the WAR again if it is newer than the previous copy: always start afresh
-      if (war != null) IO.delete(dir.toPath().resolve("webapp"));
+      Path extracted = dir.toPath().resolve("webapp");
+      if (war != null && !Cleanup.delete(extracted)) {
+        System.err.println("[WARNING] Unable to empty " + extracted + ": a file in it is probably still open in"
+            + " another process (on Windows, an IDE or a server still running). Jetty may serve the files of"
+            + " the previous WAR: stop that process, or delete the directory, then restart.");
+      }
       context.setTempDirectory(dir);
     }
     // Do not lock static files (allows editing them while the server runs)

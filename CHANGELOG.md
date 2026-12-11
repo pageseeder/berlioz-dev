@@ -12,10 +12,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `berliozDev.persistentSessions` (off by default) keeps sessions across restarts, so that you stay
   logged in after restarting the server. They are saved in `build/berlioz-dev/sessions`, made private
-  to the user; a session that can no longer be read (e.g. the class of an attribute has changed) is
+  to the user where the file system supports it; a session that can no longer be read (e.g. the class of an attribute has changed) is
   deleted and the request gets a new one. A local convenience: `jettyConfig` notes it but does not
   report it as a difference with the Dockerfile. The `session-store-file` module now behaves the same
-  way (private directory, unreadable sessions deleted).
+  way (private directory, unreadable sessions deleted). If the directory cannot be used, the server warns and keeps
+  sessions in memory rather than failing to start.
 
 - The launcher warns at startup when the web application keeps Jetty's defaults (`webdefault-ee8.xml`)
   where Berlioz recommends otherwise: directory listings (`dirAllowed`), welcome files not served by
@@ -30,6 +31,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   libraries (Berlioz `ListLibraries`) was empty. The jars are hard-linked (or copied) into
   `build/berlioz-dev/<task>-lib/WEB-INF/lib`, emptied at each start, and Jetty combines that
   directory with the webapp directory; compiled classes stay on the class loader's extra classpath.
+- The launcher warns, saying what to do, about a jar left out of `WEB-INF/lib` because another one
+  (or one in the webapp's own `WEB-INF/lib`) has the same file name ignoring case, as the WAR can hold
+  only one, and about jars with classes in common, which make the application depend on the order
+  Jetty loads them in (by file name, as in production, rather than the classpath order as before).
+- If the `WEB-INF/lib` directory, or the directory a WAR is extracted into, cannot be emptied (on
+  Windows, a file still open in another process), the launcher uses a new directory, or warns,
+  instead of failing to start; read-only files are deleted too.
 - `--webinf-lib` option of the `DevServer` launcher for this directory; without it, the jars are only
   added to the class loader, as before.
 

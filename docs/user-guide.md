@@ -172,8 +172,10 @@ and restored when it starts again.
   attribute has changed since it was saved, is deleted: that request gets a new session (you are
   logged out once).
 - **The files hold credentials.** Session IDs and attributes are saved as is, so the directory is
-  private to your user (`rwx------` where the file system supports it). It is in `build/`, so it is
-  not committed and `clean` removes it: run `./gradlew clean` to log everyone out.
+  private to your user (`rwx------` where the file system supports it, not on Windows). It is in
+  `build/`, so it is not committed and `clean` removes it: run `./gradlew clean` to log everyone out.
+- **Problems don't stop the server.** If the directory cannot be used (for example, it belongs to
+  another user), the server warns and keeps sessions in memory only.
 
 This is a local convenience, independent of how production manages sessions: `jettyConfig` only
 notes it. If the production image itself saves sessions in files, add the `session-store-file`
@@ -447,7 +449,17 @@ off in the WAR).
 The jars of the webapp classpath are laid out in `build/berlioz-dev/appRun-lib/WEB-INF/lib`
 (`appRunDebug-lib` for `appRunDebug`), emptied at each start, and Jetty combines that directory with
 the webapp directory. The application sees them in `WEB-INF/lib`, as in the WAR: bzadmin lists them,
-for example. Compiled classes are added to the class loader directly.
+for example. Compiled classes are added to the class loader directly. If the directory cannot be
+emptied (on Windows, a jar may still be open in another process), a new one is used in
+`appRun-lib-fallback`, emptied at a later start.
+
+The launcher warns about what would make the application differ from the WAR, or depend on chance,
+and says what to do:
+
+- a jar with the same file name (ignoring case) as another one, or as a jar in the webapp's own
+  `WEB-INF/lib`: the WAR can hold only one of them, so the second one is left out;
+- jars with classes in common: which copy is used depends on the order Jetty loads the jars in (by
+  file name, here as in production). Exclude one of the dependencies unless they are meant to overlap.
 
 ## HTTPS and host names
 

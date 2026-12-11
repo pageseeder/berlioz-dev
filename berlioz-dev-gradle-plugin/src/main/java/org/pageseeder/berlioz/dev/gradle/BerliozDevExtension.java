@@ -120,7 +120,7 @@ public abstract class BerliozDevExtension {
   /**
    * Whether to keep sessions across restarts, so that you stay logged in (default: false).
    *
-   * <p>Sessions are saved in {@code build/berlioz-dev/sessions}, made private to the user and removed
+   * <p>Sessions are saved in {@code build/berlioz-dev/sessions}, made private to the user where possible, and removed
    * by {@code clean}: they hold session IDs and attributes, often credentials. Their attributes must be
    * serializable: Jetty warns about those that are not and keeps the session in memory only. A session
    * that can no longer be read, typically because the class of an attribute has changed, is deleted
