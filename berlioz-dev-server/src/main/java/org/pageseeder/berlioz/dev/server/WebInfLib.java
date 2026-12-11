@@ -23,7 +23,7 @@ import org.eclipse.jetty.util.IO;
  *
  * <p>The jars are hard-linked when possible, otherwise copied; the directory is emptied first.
  * Directories (such as compiled classes) remain on the extra classpath. A jar whose file name is
- * already taken is left out with a warning, as in the WAR, where {@code WEB-INF/lib} holds only one
+ * already taken (ignoring case) is left out with a warning, as in the WAR, where {@code WEB-INF/lib} holds only one
  * file per name: it must not go on the extra classpath, which Jetty searches before
  * {@code WEB-INF/lib}, or it would shadow the first one.
  */
@@ -68,8 +68,10 @@ final class WebInfLib {
       Path path = Path.of(entry);
       if (!Files.exists(path)) continue;
       String name = path.getFileName().toString();
-      if (Files.isRegularFile(path) && name.toLowerCase(Locale.ROOT).endsWith(".jar")) {
-        if (names.add(name)) {
+      // names are compared ignoring case, as file names are on macOS and Windows by default
+      String key = name.toLowerCase(Locale.ROOT);
+      if (Files.isRegularFile(path) && key.endsWith(".jar")) {
+        if (names.add(key)) {
           Path target = lib.resolve(name);
           link(path, target);
           jars.add(target);

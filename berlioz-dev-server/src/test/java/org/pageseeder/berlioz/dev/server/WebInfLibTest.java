@@ -41,6 +41,20 @@ class WebInfLibTest {
   }
 
   @Test
+  void leavesOutJarsWhoseNameDiffersOnlyByCase() throws IOException {
+    Path upper = write(dir.resolve("repo/a/Lib-A-1.0.jar"), "upper");
+    Path lower = write(dir.resolve("repo/b/lib-a-1.0.jar"), "lower");
+    Path root = dir.resolve("webinf-lib");
+
+    WebInfLib lib = WebInfLib.create(root, List.of(upper.toString(), lower.toString()));
+
+    Path jar = root.resolve("WEB-INF/lib/Lib-A-1.0.jar");
+    assertEquals(List.of(jar), lib.jars());
+    assertEquals("upper", Files.readString(jar));
+    assertEquals(List.of(), lib.extraClasspath());
+  }
+
+  @Test
   void leavesTheSourceJarsInPlaceWhenEmptied() throws IOException {
     Path a = write(dir.resolve("repo/lib-a-1.0.jar"), "a");
     Path root = dir.resolve("webinf-lib");
