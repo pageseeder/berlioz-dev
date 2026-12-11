@@ -12,7 +12,8 @@ import org.eclipse.jetty.http.pathmap.MatchedResource;
 /**
  * Checks the settings that Jetty's default descriptor ({@code webdefault-ee8.xml}) gives a started
  * web application against the ones recommended for Berlioz: no directory listings, welcome files
- * served by servlets, and no JSP servlet.
+ * served by servlets, and JSP-like requests answered with 404, neither by Jetty's JSP servlet nor
+ * by the default servlet (which would serve the source of such a file).
  *
  * <p>They are only reported, not changed: they come from the web application ({@code WEB-INF/web.xml}
  * or a web fragment such as Berlioz Kickstart's), so it behaves the same in production.
@@ -28,6 +29,9 @@ final class WebDefaults {
   /** The name of the JSP servlet in {@code webdefault-ee8.xml}. */
   private static final String JSP_SERVLET = "jsp";
 
+  /** The name of the default servlet in {@code webdefault-ee8.xml}. */
+  private static final String DEFAULT_SERVLET = "default";
+
   private WebDefaults() {
   }
 
@@ -37,7 +41,7 @@ final class WebDefaults {
   static String check(WebAppContext context) {
     List<String> issues = new ArrayList<>();
     ServletHandler handler = context.getServletHandler();
-    ServletHolder defaultServlet = handler.getServlet("default");
+    ServletHolder defaultServlet = handler.getServlet(DEFAULT_SERVLET);
     // An application may replace the default servlet with its own: its parameters then mean something else
     if (defaultServlet != null && DefaultServlet.class.getName().equals(defaultServlet.getClassName())) {
       String dirAllowed = parameter(context, defaultServlet, "dirAllowed");
@@ -53,15 +57,23 @@ final class WebDefaults {
       }
     }
     List<String> jsp = new ArrayList<>();
+    List<String> source = new ArrayList<>();
     for (String extension : JSP_EXTENSIONS) {
       MatchedResource<ServletHandler.MappedServlet> matched = handler.getMatchedServlet("/berlioz-dev." + extension);
-      if (matched != null && JSP_SERVLET.equals(matched.getResource().getServletHolder().getName())) {
+      String servlet = matched != null ? matched.getResource().getServletHolder().getName() : null;
+      if (JSP_SERVLET.equals(servlet)) {
         jsp.add("*." + extension);
+      } else if (DEFAULT_SERVLET.equals(servlet)) {
+        source.add("*." + extension);
       }
     }
     if (!jsp.isEmpty()) {
       issues.add(String.join(", ", jsp) + " go to Jetty's JSP servlet (without JSP support: 500 \"JSP support"
           + " not configured\"); map them to a servlet that returns 404");
+    }
+    if (!source.isEmpty()) {
+      issues.add(String.join(", ", source) + " go to the default servlet, which serves the source of such a"
+          + " file; map them to a servlet that returns 404");
     }
     if (issues.isEmpty()) return null;
     StringBuilder warning = new StringBuilder("[WARNING] The web application keeps Jetty's defaults"

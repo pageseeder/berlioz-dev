@@ -349,7 +349,23 @@ itself, so that it behaves the same everywhere; the server warns at startup when
 | `*.jsp`, `*.jspf`, `*.jspx`, `*.xsp` (and upper case) | Jetty's JSP servlet, which responds 500 without JSP support | 404 |
 
 Berlioz Kickstart's web fragment sets `dirAllowed` and `welcomeServlets`. Otherwise, add them to
-`WEB-INF/web.xml`, with the JSP mappings:
+`WEB-INF/web.xml`.
+
+For the JSP extensions, map them to a servlet that always responds 404. Do not map them to the
+`default` servlet: it would serve the source of such a file (the server warns about it too). Jetty's
+own 404 servlet cannot be used, since Jetty hides its classes from the web application, so add a
+minimal one to the application:
+
+```java
+public final class NotFoundServlet extends HttpServlet {
+  @Override
+  protected void service(HttpServletRequest req, HttpServletResponse res) throws IOException {
+    res.sendError(HttpServletResponse.SC_NOT_FOUND);
+  }
+}
+```
+
+and declare it in `WEB-INF/web.xml` with the context parameters (use the class's full name):
 
 ```xml
 <context-param>
@@ -360,9 +376,13 @@ Berlioz Kickstart's web fragment sets `dirAllowed` and `welcomeServlets`. Otherw
   <param-name>org.eclipse.jetty.servlet.Default.welcomeServlets</param-name>
   <param-value>true</param-value>
 </context-param>
-<!-- Replaces the mappings of Jetty's JSP servlet: 404 unless such a file exists -->
+<!-- Replaces the mappings of Jetty's JSP servlet: always 404 -->
+<servlet>
+  <servlet-name>not-found</servlet-name>
+  <servlet-class>com.example.NotFoundServlet</servlet-class>
+</servlet>
 <servlet-mapping>
-  <servlet-name>default</servlet-name>
+  <servlet-name>not-found</servlet-name>
   <url-pattern>*.jsp</url-pattern>
   <url-pattern>*.jspf</url-pattern>
   <url-pattern>*.jspx</url-pattern>

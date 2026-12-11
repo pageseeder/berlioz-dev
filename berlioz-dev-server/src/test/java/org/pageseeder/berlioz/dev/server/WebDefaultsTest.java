@@ -5,8 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
 
 import org.eclipse.jetty.ee8.webapp.WebAppContext;
 import org.eclipse.jetty.server.Server;
@@ -40,8 +45,12 @@ class WebDefaultsTest {
           <param-name>org.eclipse.jetty.servlet.Default.welcomeServlets</param-name>
           <param-value>true</param-value>
         </context-param>
+        <servlet>
+          <servlet-name>not-found</servlet-name>
+          <servlet-class>%s</servlet-class>
+        </servlet>
         <servlet-mapping>
-          <servlet-name>default</servlet-name>
+          <servlet-name>not-found</servlet-name>
           <url-pattern>*.jsp</url-pattern>
           <url-pattern>*.jspf</url-pattern>
           <url-pattern>*.jspx</url-pattern>
@@ -51,7 +60,7 @@ class WebDefaultsTest {
           <url-pattern>*.JSPX</url-pattern>
           <url-pattern>*.XSP</url-pattern>
         </servlet-mapping>
-        """));
+        """.formatted(NotFoundServlet.class.getName())));
   }
 
   @Test
@@ -73,6 +82,7 @@ class WebDefaultsTest {
     assertFalse(warning.contains("dirAllowed"), warning);
     assertTrue(warning.contains("welcomeServlets is false:"), warning);
     assertTrue(warning.contains("  - *.jspf, *.jspx"), warning);
+    assertTrue(warning.contains("  - *.jsp go to the default servlet, which serves the source"), warning);
   }
 
   @Test
@@ -81,6 +91,14 @@ class WebDefaultsTest {
     assertTrue(WebDefaults.isTrue("yes", false));
     assertFalse(WebDefaults.isTrue("false", true));
     assertTrue(WebDefaults.isTrue(null, true));
+  }
+
+  /** The minimal servlet the user guide recommends for JSP-like requests. */
+  public static final class NotFoundServlet extends HttpServlet {
+    @Override
+    protected void service(HttpServletRequest req, HttpServletResponse res) throws IOException {
+      res.sendError(HttpServletResponse.SC_NOT_FOUND);
+    }
   }
 
   private String checkWebapp(String webXmlContent) throws Exception {
