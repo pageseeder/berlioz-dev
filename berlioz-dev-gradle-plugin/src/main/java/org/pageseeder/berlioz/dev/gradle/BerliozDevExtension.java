@@ -118,6 +118,21 @@ public abstract class BerliozDevExtension {
   public abstract SetProperty<String> getJettyModules();
 
   /**
+   * Whether to keep sessions across restarts, so that you stay logged in (default: false).
+   *
+   * <p>Sessions are saved in {@code build/berlioz-dev/sessions}, made private to the user and removed
+   * by {@code clean}: they hold session IDs and attributes, often credentials. Their attributes must be
+   * serializable: Jetty warns about those that are not and keeps the session in memory only. A session
+   * that can no longer be read, typically because the class of an attribute has changed, is deleted
+   * and the request gets a new one.
+   *
+   * <p>A local convenience, independent of production: the {@code jettyConfig} task does not report it
+   * as a difference with the Dockerfile. To match a Dockerfile that saves sessions in files, add the
+   * {@code session-store-file} module to {@link #getJettyModules()} instead (same effect).
+   */
+  public abstract Property<Boolean> getPersistentSessions();
+
+  /**
    * The Dockerfile the {@code jettyConfig} task compares the local Jetty configuration with: its
    * {@code start.jar} options ({@code --add-modules} and {@code jetty.*} properties) and the version
    * of its {@code jetty} base image (default: {@code Dockerfile} in the project directory).

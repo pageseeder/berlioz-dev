@@ -119,6 +119,33 @@ class BerliozDevPluginFunctionalTest {
 
   @ParameterizedTest(name = "Gradle {0}")
   @MethodSource("gradleVersions")
+  void keepsSessionsWhenRequested(String gradleVersion) throws IOException {
+    Files.createDirectories(projectDir.resolve("src/main/webapp"));
+    Files.writeString(projectDir.resolve("settings.gradle.kts"), "rootProject.name = \"sample\"\n");
+    String printArgs = String.join("\n",
+        "tasks.register(\"printArgs\") {",
+        "  val args = tasks.named<JavaExec>(\"appRun\").map { t -> t.argumentProviders.flatMap { it.asArguments() } }",
+        "  doLast { println(\"ARGS=\" + args.get()) }",
+        "}",
+        "");
+    Files.writeString(projectDir.resolve("build.gradle.kts"),
+        "plugins { id(\"org.pageseeder.berlioz-dev\") }\n" + printArgs);
+    String output = run(gradleVersion, "printArgs").getOutput();
+    assertTrue(!output.contains("--sessions="), output);
+
+    Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",
+        "plugins { id(\"org.pageseeder.berlioz-dev\") }",
+        "berliozDev { persistentSessions.set(true) }",
+        printArgs));
+    output = run(gradleVersion, "printArgs", "--configuration-cache").getOutput();
+    assertTrue(output.contains("--sessions=" + projectDir.toRealPath().resolve("build/berlioz-dev/sessions")), output);
+    assertTrue(!output.contains("--module=session-store-file"), output);
+    output = run(gradleVersion, "jettyConfig").getOutput();
+    assertTrue(!output.contains("session-store-file"), output);
+  }
+
+  @ParameterizedTest(name = "Gradle {0}")
+  @MethodSource("gradleVersions")
   void comparesJettyConfigurationWithDockerfile(String gradleVersion) throws IOException {
     Files.writeString(projectDir.resolve("settings.gradle.kts"), "rootProject.name = \"sample\"\n");
     Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",

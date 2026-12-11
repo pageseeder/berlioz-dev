@@ -31,7 +31,6 @@ import org.eclipse.jetty.server.RequestLogWriter;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
-import org.eclipse.jetty.session.FileSessionDataStoreFactory;
 import org.eclipse.jetty.util.IO;
 import org.eclipse.jetty.util.resource.ResourceFactory;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
@@ -86,6 +85,9 @@ import org.eclipse.jetty.util.ssl.SslContextFactory;
  *       {@code session-store-file} (requires {@code session-store})</li>
  *   <li>{@code request-log}: the request log file of the {@code requestlog} module, emptied at startup</li>
  *   <li>{@code session-store}: the session directory of the {@code session-store-file} module</li>
+ *   <li>{@code sessions}: if set, sessions are saved in this directory and kept across restarts, as with
+ *       the {@code session-store-file} module (which this directory takes precedence over); it is made
+ *       private to the user, and sessions that can no longer be read are deleted</li>
  * </ul>
  *
  * <p>Press ENTER to stop the server (end of input is ignored, so it keeps running when started
@@ -187,13 +189,14 @@ public final class DevServer {
       writer.setAppend(false);
       server.setRequestLog(new CustomRequestLog(writer, CustomRequestLog.EXTENDED_NCSA_FORMAT));
     }
+    // Persistent sessions, a local convenience (sessions), or as in production (session-store-file module)
+    String sessionsOption = options.get("sessions");
+    if ((sessionsOption == null || sessionsOption.isBlank()) && modules.contains("session-store-file")) {
+      sessionsOption = required(options, "session-store");
+    }
     Path sessionStore = null;
-    if (modules.contains("session-store-file")) {
-      sessionStore = Path.of(required(options, "session-store")).toAbsolutePath();
-      Files.createDirectories(sessionStore);
-      FileSessionDataStoreFactory sessions = new FileSessionDataStoreFactory();
-      sessions.setStoreDir(sessionStore.toFile());
-      server.addBean(sessions);
+    if (sessionsOption != null && !sessionsOption.isBlank()) {
+      sessionStore = Sessions.store(server, Path.of(sessionsOption));
     }
     if (modules.contains("ee8-annotations") && !isPresent("org.eclipse.jetty.ee8.annotations.AnnotationConfiguration")) {
       System.err.println("[WARNING] Jetty module ee8-annotations: jetty-ee8-annotations is not on the classpath");
@@ -319,7 +322,9 @@ public final class DevServer {
     if (!modules.isEmpty()) ready.append("Jetty modules: ").append(String.join(", ", modules)).append('\n');
     if (jettyLog != null) ready.append("Jetty logs: ").append(jettyLog).append(" (warnings and errors shown here too)\n");
     if (requestLog != null) ready.append("Request log: ").append(requestLog).append('\n');
-    if (sessionStore != null) ready.append("Sessions: ").append(sessionStore).append('\n');
+    if (sessionStore != null) {
+      ready.append("Sessions: ").append(sessionStore).append(" (kept across restarts, attributes must be serializable)\n");
+    }
     ready.append("Press ENTER to stop.\n");
     System.out.println(ready);
 

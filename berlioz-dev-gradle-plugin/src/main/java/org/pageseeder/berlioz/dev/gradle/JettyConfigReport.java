@@ -36,8 +36,11 @@ final class JettyConfigReport {
    * The Jetty configuration of {@code appRun}.
    *
    * @param webInfScanJarPattern {@code berliozDev.webInfIncludeJarPattern}, or {@code null}
+   * @param persistentSessions {@code berliozDev.persistentSessions}: sessions saved in files, a local
+   *                           convenience not listed as a module
    */
-  record Local(String jettyVersion, Set<JettyModule> modules, boolean https, String webInfScanJarPattern) {
+  record Local(String jettyVersion, Set<JettyModule> modules, boolean https, String webInfScanJarPattern,
+               boolean persistentSessions) {
 
     /** The modules, as they would be listed in {@code --add-modules}. */
     List<String> moduleNames() {
@@ -100,7 +103,7 @@ final class JettyConfigReport {
           + ".x when the image is built): pin it to compare"));
     } else {
       findings.add(new Finding(Kind.DIFFERENT, "Jetty version", "local " + local.jettyVersion() + ", Dockerfile "
-          + docker.jettyVersion() + ": set berliozDev.jettyVersion.set(\"" + docker.jettyVersion() + "\")"));
+          + docker.jettyVersion() + ": set berliozDev.jettyVersion = \"" + docker.jettyVersion() + "\""));
     }
   }
 
@@ -129,7 +132,13 @@ final class JettyConfigReport {
     for (JettyModule module : JettyModule.values()) {
       boolean inDocker = dockerModules.contains(module);
       boolean inLocal = local.modules().contains(module);
-      if (inDocker && inLocal) {
+      if (module == JettyModule.SESSION_STORE_FILE && local.persistentSessions() && !inLocal) {
+        // Sessions are saved in files either way, only for convenience locally
+        findings.add(inDocker
+            ? new Finding(Kind.SAME, module.moduleName(), "berliozDev.persistentSessions")
+            : new Finding(Kind.NOTE, module.moduleName(), "local only (berliozDev.persistentSessions),"
+                + " sessions kept across restarts for convenience"));
+      } else if (inDocker && inLocal) {
         findings.add(new Finding(Kind.SAME, module.moduleName(), ""));
       } else if (inDocker || inLocal) {
         // The request log has no effect on the web application
@@ -146,7 +155,7 @@ final class JettyConfigReport {
           + " HTTPS is usually handled by a proxy, see the forwarded module"));
     } else if (!local.https() && !dockerHttps.isEmpty()) {
       findings.add(new Finding(Kind.DIFFERENT, String.join(", ", dockerHttps),
-          "Dockerfile only: set berliozDev.httpsEnabled.set(true)"));
+          "Dockerfile only: set berliozDev.httpsEnabled = true"));
     }
     if (!notApplicable.isEmpty()) {
       findings.add(new Finding(Kind.NOTE, String.join(", ", notApplicable), "not applicable locally"));

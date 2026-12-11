@@ -26,7 +26,8 @@ class JettyConfigReportTest {
   @Test
   void describesLocalConfigurationAsStartOptions() {
     JettyConfigReport.Local local = new JettyConfigReport.Local("12.0.41",
-        EnumSet.of(JettyModule.SESSION_STORE_FILE, JettyModule.EE8_ANNOTATIONS), true, ".*/pso-[^/]*\\.jar$");
+        EnumSet.of(JettyModule.SESSION_STORE_FILE, JettyModule.EE8_ANNOTATIONS), true, ".*/pso-[^/]*\\.jar$",
+        false);
     assertEquals(List.of(
         "Jetty 12.0.41",
         "--add-modules=server,http,ssl,https,ee8-deploy,ee8-webapp,ee8-annotations,session-store-file",
@@ -37,10 +38,10 @@ class JettyConfigReportTest {
   @Test
   void reportsDifferences() {
     JettyConfigReport.Local local = new JettyConfigReport.Local("12.0.40",
-        EnumSet.of(JettyModule.FORWARDED, JettyModule.SESSION_STORE_FILE), true, null);
+        EnumSet.of(JettyModule.FORWARDED, JettyModule.SESSION_STORE_FILE), true, null, false);
     List<JettyConfigReport.Finding> findings = JettyConfigReport.compare(local, DockerfileJetty.parse(DOCKERFILE));
 
-    assertFinding(findings, JettyConfigReport.Kind.DIFFERENT, "Jetty version", "berliozDev.jettyVersion.set(\"12.0.41\")");
+    assertFinding(findings, JettyConfigReport.Kind.DIFFERENT, "Jetty version", "berliozDev.jettyVersion = \"12.0.41\"");
     assertFinding(findings, JettyConfigReport.Kind.SAME, "forwarded", "");
     assertFinding(findings, JettyConfigReport.Kind.DIFFERENT, "ee8-annotations", "add it to berliozDev.jettyModules");
     assertFinding(findings, JettyConfigReport.Kind.DIFFERENT, "session-store-file", "remove it from");
@@ -62,7 +63,7 @@ class JettyConfigReportTest {
 
   @Test
   void floatingImageTagIsANote() {
-    JettyConfigReport.Local local = new JettyConfigReport.Local("12.0.41", EnumSet.noneOf(JettyModule.class), false, null);
+    JettyConfigReport.Local local = new JettyConfigReport.Local("12.0.41", EnumSet.noneOf(JettyModule.class), false, null, false);
     List<JettyConfigReport.Finding> findings = JettyConfigReport.compare(local, DockerfileJetty.parse("FROM jetty:12-jre21\n"));
     assertFinding(findings, JettyConfigReport.Kind.NOTE, "Jetty version", "floating tag");
     findings = JettyConfigReport.compare(local, DockerfileJetty.parse("FROM jetty:12.1-jre21\n"));
@@ -73,10 +74,27 @@ class JettyConfigReportTest {
   void reportsNoDifference() {
     String dockerfile = "FROM jetty:12.0.41\nRUN java -jar start.jar --add-modules=http,http-forwarded,ee8-webapp"
         + " jetty.httpConfig.sendServerVersion=false\n";
-    JettyConfigReport.Local local = new JettyConfigReport.Local("12.0.41", EnumSet.of(JettyModule.FORWARDED), false, null);
+    JettyConfigReport.Local local = new JettyConfigReport.Local("12.0.41", EnumSet.of(JettyModule.FORWARDED), false, null, false);
     String report = JettyConfigReport.format(local, "Dockerfile", DockerfileJetty.parse(dockerfile));
     assertTrue(report.contains("= forwarded"), report);
     assertTrue(report.contains("No difference"), report);
+  }
+
+  @Test
+  void persistentSessionsAreNotADifference() {
+    String withoutSessions = "FROM jetty:12.0.41\nRUN java -jar start.jar --add-modules=http,ee8-webapp"
+        + " jetty.httpConfig.sendServerVersion=false\n";
+    JettyConfigReport.Local local = new JettyConfigReport.Local("12.0.41", EnumSet.noneOf(JettyModule.class), false,
+        null, true);
+    String report = JettyConfigReport.format(local, "Dockerfile", DockerfileJetty.parse(withoutSessions));
+    assertTrue(report.contains("- session-store-file: local only (berliozDev.persistentSessions)"), report);
+    assertTrue(report.contains("No difference"), report);
+    // Not listed as a module, so that it is not copied to the Dockerfile
+    assertTrue(report.contains("--add-modules=server,http,ee8-deploy,ee8-webapp\n"), report);
+
+    String withSessions = withoutSessions.replace("ee8-webapp", "ee8-webapp,session-store-file");
+    List<JettyConfigReport.Finding> findings = JettyConfigReport.compare(local, DockerfileJetty.parse(withSessions));
+    assertFinding(findings, JettyConfigReport.Kind.SAME, "session-store-file", "berliozDev.persistentSessions");
   }
 
   @Test

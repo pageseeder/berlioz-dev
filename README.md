@@ -22,7 +22,7 @@ This plugin runs such an app locally, with a small launcher built for Berlioz ap
   `requestlog`, `session-store-file`), and `jettyConfig` compares the local Jetty configuration with
   the app's Dockerfile.
 - HTTPS (with a self-signed certificate), `.env` files and required environment variables are
-  built in.
+  built in, and sessions can be kept across restarts (`persistentSessions`).
 
 ## Goal and design principles
 

@@ -10,6 +10,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `berliozDev.persistentSessions` (off by default) keeps sessions across restarts, so that you stay
+  logged in after restarting the server. They are saved in `build/berlioz-dev/sessions`, made private
+  to the user; a session that can no longer be read (e.g. the class of an attribute has changed) is
+  deleted and the request gets a new one. A local convenience: `jettyConfig` notes it but does not
+  report it as a difference with the Dockerfile. The `session-store-file` module now behaves the same
+  way (private directory, unreadable sessions deleted).
+
 - The launcher warns at startup when the web application keeps Jetty's defaults (`webdefault-ee8.xml`)
   where Berlioz recommends otherwise: directory listings (`dirAllowed`), welcome files not served by
   servlets (`welcomeServlets`), and `*.jsp`-like requests going to Jetty's JSP servlet (500 instead of

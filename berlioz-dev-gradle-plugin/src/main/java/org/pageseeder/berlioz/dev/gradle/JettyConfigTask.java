@@ -31,6 +31,9 @@ public abstract class JettyConfigTask extends DefaultTask {
   public abstract Property<Boolean> getHttpsEnabled();
 
   @Input
+  public abstract Property<Boolean> getPersistentSessions();
+
+  @Input
   @Optional
   public abstract Property<String> getWebInfIncludeJarPattern();
 
@@ -46,7 +49,7 @@ public abstract class JettyConfigTask extends DefaultTask {
   public void report() {
     JettyConfigReport.Local local = new JettyConfigReport.Local(getJettyVersion().get(),
         JettyModule.resolve(getJettyModules().get()), getHttpsEnabled().get(),
-        getWebInfIncludeJarPattern().getOrNull());
+        getWebInfIncludeJarPattern().getOrNull(), getPersistentSessions().get());
     File dockerfile = getDockerfile().isPresent() ? getDockerfile().get().getAsFile() : null;
     DockerfileJetty docker = null;
     if (dockerfile != null && dockerfile.isFile()) {

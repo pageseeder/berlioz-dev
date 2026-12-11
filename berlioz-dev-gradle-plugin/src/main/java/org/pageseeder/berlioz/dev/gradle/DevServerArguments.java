@@ -93,7 +93,11 @@ public abstract class DevServerArguments implements CommandLineArgumentProvider 
   @Internal
   public abstract RegularFileProperty getRequestLog();
 
-  /** Directory of the {@code session-store-file} module. */
+  /** Whether sessions are saved in the {@link #getSessionStore() session directory}, without the module. */
+  @Input
+  public abstract Property<Boolean> getPersistentSessions();
+
+  /** Directory of the saved sessions ({@code session-store-file} module or persistent sessions). */
   @Internal
   public abstract DirectoryProperty getSessionStore();
 
@@ -139,6 +143,9 @@ public abstract class DevServerArguments implements CommandLineArgumentProvider 
       } else if (module == JettyModule.SESSION_STORE_FILE) {
         args.add("--session-store=" + getSessionStore().get().getAsFile().getAbsolutePath());
       }
+    }
+    if (getPersistentSessions().get()) {
+      args.add("--sessions=" + getSessionStore().get().getAsFile().getAbsolutePath());
     }
     return args;
   }

@@ -89,16 +89,17 @@ With no configuration, the app is served from `src/main/webapp` at `http://local
 
 ```kotlin
 berliozDev {
-  hostname.set("myapp.localhost")
-  httpPort.set(8999)
-  mode.set("local")
-  appdata.set(layout.projectDirectory.dir("local/appdata"))
-  keystore.set(layout.projectDirectory.file("local/dev-keystore.p12"))
-  env.set(layout.projectDirectory.file("local/.env"))
+  hostname = "myapp.localhost"
+  httpPort = 8999
+  mode = "local"
+  appdata = layout.projectDirectory.dir("local/appdata")
+  keystore = layout.projectDirectory.file("local/dev-keystore.p12")
+  env = layout.projectDirectory.file("local/.env")
 }
 ```
 
-With Gradle 8.2+, you can also use the assignment syntax: `httpPort = 8999`.
+`httpPort = 8999` is the same as `httpPort.set(8999)`: either form works. Collections are added to
+with `.add(...)` or `.addAll(...)`; `=` replaces them.
 
 ## Running the server
 
@@ -149,6 +150,34 @@ web application from being stopped or redeployed cleanly.
   that is synchronised with the source every 500 ms, so allow half a second.
 - **Java classes and dependencies**: restart the server (`appRun` rebuilds them first).
 - **`.env` file and `berliozDev { ... }` settings**: restart the server.
+
+### Staying logged in across restarts
+
+Sessions are lost when the server stops, so a restart after a Java change logs you out. To keep
+them, turn on persistent sessions (off by default):
+
+```kotlin
+berliozDev {
+  persistentSessions = true
+}
+```
+
+Sessions are then saved in `build/berlioz-dev/sessions` when they change and when the server stops,
+and restored when it starts again.
+
+- **Attributes must be serializable.** Jetty warns about those that are not
+  (`NotSerializableException` names the class) and keeps the session in memory only, so it works
+  until the next restart.
+- **Changed classes.** A session that can no longer be read, typically because the class of an
+  attribute has changed since it was saved, is deleted: that request gets a new session (you are
+  logged out once).
+- **The files hold credentials.** Session IDs and attributes are saved as is, so the directory is
+  private to your user (`rwx------` where the file system supports it). It is in `build/`, so it is
+  not committed and `clean` removes it: run `./gradlew clean` to log everyone out.
+
+This is a local convenience, independent of how production manages sessions: `jettyConfig` only
+notes it. If the production image itself saves sessions in files, add the `session-store-file`
+module instead (see [Jetty modules](#jetty-modules-and-production-differences)); it has the same effect.
 
 ### Running the WAR
 
@@ -212,6 +241,7 @@ All settings are in the `berliozDev { ... }` extension.
 | `jettyLog` | `build/berlioz-dev/jetty.log` | File the Jetty logs are written to, emptied at each start; warnings and errors also go to the console (see [Logs](#logs)) |
 | `jettyVersion` | the launcher's (12.0.41) | Overrides the Jetty 12 version |
 | `jettyModules` | none | Optional Jetty modules, named as in `start.jar --add-modules` (see [Jetty modules](#jetty-modules-and-production-differences)) |
+| `persistentSessions` | `false` | Keeps sessions across restarts in `build/berlioz-dev/sessions` (see [Staying logged in](#staying-logged-in-across-restarts)) |
 | `dockerfile` | `Dockerfile` | Dockerfile compared with the local configuration by `jettyConfig` |
 
 ### Examples
@@ -229,7 +259,7 @@ that need it (faster startup):
 
 ```kotlin
 berliozDev {
-  webInfIncludeJarPattern.set(".*/(pso-berlioz-kickstart|pso-bzadmin)-[^/]*\\.jar$")
+  webInfIncludeJarPattern = ".*/(pso-berlioz-kickstart|pso-bzadmin)-[^/]*\\.jar$"
 }
 ```
 
@@ -237,7 +267,7 @@ HTTP only:
 
 ```kotlin
 berliozDev {
-  httpsEnabled.set(false)
+  httpsEnabled = false
 }
 ```
 
@@ -245,7 +275,7 @@ Matching the Jetty version of a Docker image:
 
 ```kotlin
 berliozDev {
-  jettyVersion.set("12.0.41")
+  jettyVersion = "12.0.41"
 }
 ```
 
@@ -264,7 +294,7 @@ modules that change what the web application sees are optional, as in production
 | `ee8-annotations` | Servlets, filters and listeners declared with `@WebServlet`, `@WebFilter` and `@WebListener` are registered (without it they are ignored: 404) |
 | `forwarded` | The `Forwarded` and `X-Forwarded-*` headers of a proxy set the request scheme, host and client address (`http-forwarded` is accepted too) |
 | `requestlog` | Requests are logged to `build/berlioz-dev/request.log`, emptied at each start |
-| `session-store-file` | Sessions are saved in `build/berlioz-dev/sessions`: you stay logged in across restarts, and session attributes that cannot be serialized show up locally |
+| `session-store-file` | Sessions are saved in `build/berlioz-dev/sessions`: you stay logged in across restarts, and session attributes that cannot be serialized show up locally (to keep sessions only locally, use `persistentSessions` instead) |
 
 ```kotlin
 berliozDev {
@@ -357,8 +387,8 @@ Another file, or back to the console:
 
 ```kotlin
 berliozDev {
-  jettyLog.set(layout.projectDirectory.file("logs/jetty.log"))
-  // jettyLog.convention(null as RegularFile?)  // console (set(null) falls back to the default)
+  jettyLog = layout.projectDirectory.file("logs/jetty.log")
+  // jettyLog.convention(null as RegularFile?)  // console (= null falls back to the default)
 }
 ```
 
@@ -387,7 +417,7 @@ berliozDev {
 }
 ```
 
-Replace the defaults entirely with `tokens.set(mapOf(...))` / `filteredFiles.set(listOf(...))`.
+Replace the defaults entirely with `tokens = mapOf(...)` / `filteredFiles = listOf(...)`.
 
 When there are tokens to replace, `appRun` serves the synchronised copy in `build/berlioz-dev/webapp`
 rather than `src/main/webapp`. Always edit the source: changes made to the copy are overwritten.
@@ -422,7 +452,7 @@ configuration) can be kept out of the build script in a `.env` file:
 
 ```kotlin
 berliozDev {
-  env.set(layout.projectDirectory.file("local/.env"))
+  env = layout.projectDirectory.file("local/.env")
   requiredEnv.addAll("DEV_OAUTH_CLIENT", "DEV_OAUTH_SECRET")
 }
 ```
@@ -495,7 +525,7 @@ the same version as the plugin.
 edited the source, not `build/berlioz-dev/webapp`. Java changes need a restart.
 
 **The browser warns about the certificate on every run**: the keystore is in `build/` and is deleted by
-`clean`; move it with `keystore.set(layout.projectDirectory.file("local/dev-keystore.p12"))`.
+`clean`; move it with `keystore = layout.projectDirectory.file("local/dev-keystore.p12")`.
 
 **`appRun` keeps running after ENTER, or warns about threads still running**: the web application
 has non-daemon threads still active (see *Running the server*). Wait for them to finish, or stop the

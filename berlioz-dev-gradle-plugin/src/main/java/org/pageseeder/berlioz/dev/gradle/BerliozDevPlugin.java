@@ -90,6 +90,7 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
         Map.of("APP_VERSION", project.getVersion().toString(), "APP_DATE", today)));
     extension.getFilteredFiles().convention(List.of("WEB-INF/config/config.xml"));
     extension.getJettyModules().convention(Set.of());
+    extension.getPersistentSessions().convention(false);
     extension.getDockerfile().convention(layout.getProjectDirectory().file("Dockerfile"));
 
     project.getTasks().named(WarPlugin.WAR_TASK_NAME, War.class, war -> {
@@ -117,6 +118,7 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
       task.setDescription("Shows the Jetty configuration of appRun and compares it with the Dockerfile");
       task.getJettyModules().set(extension.getJettyModules());
       task.getHttpsEnabled().set(extension.getHttpsEnabled());
+      task.getPersistentSessions().set(extension.getPersistentSessions());
       task.getWebInfIncludeJarPattern().set(extension.getWebInfIncludeJarPattern());
       task.getJettyVersion().set(extension.getJettyVersion().orElse(jettyVersion()));
       task.getDockerfile().set(extension.getDockerfile());
@@ -228,6 +230,7 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
       arguments.getJettyLog().set(extension.getJettyLog());
       arguments.getJettyModules().set(extension.getJettyModules());
       arguments.getRequestLog().set(project.getLayout().getBuildDirectory().file("berlioz-dev/request.log"));
+      arguments.getPersistentSessions().set(extension.getPersistentSessions());
       arguments.getSessionStore().set(project.getLayout().getBuildDirectory().dir("berlioz-dev/sessions"));
       task.getArgumentProviders().add(arguments);
 
