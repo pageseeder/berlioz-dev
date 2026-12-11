@@ -60,13 +60,12 @@ are always released together (version in `gradle.properties`).
 
 ## Using it
 
-The plugin is published to the Gradle Plugin Portal and its launcher to Maven Central. In the app's
-`settings.gradle.kts`, include `gradlePluginPortal()` in `pluginManagement { repositories { ... } }`
-and `mavenCentral()` in the project repositories, then apply the plugin:
+The plugin is published to the Gradle Plugin Portal (Gradle's default for plugins) and its launcher
+to Maven Central, which must be in the app's repositories. Apply the plugin:
 
 ```kotlin
 plugins {
-  id("org.pageseeder.berlioz-dev") version "0.5.0"
+  id("org.pageseeder.berlioz-dev") version "0.6.0"
 }
 ```
 

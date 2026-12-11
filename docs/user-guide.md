@@ -29,22 +29,20 @@ and edit XSLT, configuration and static files while the server runs.
 
 ### 1. Repositories
 
-The plugin is resolved from the Gradle Plugin Portal, and the launcher (`berlioz-dev-server`) from
-Maven Central. In `settings.gradle.kts`:
+The plugin is resolved from the Gradle Plugin Portal, Gradle's default for plugins: there is nothing
+to declare, unless `pluginManagement { repositories { ... } }` lists other repositories, in which
+case add `gradlePluginPortal()` to them. The launcher (`berlioz-dev-server`) is resolved from Maven
+Central, like the app's own dependencies, so it must be in the project's repositories. In
+`build.gradle.kts`:
 
 ```kotlin
-pluginManagement {
-  repositories {
-    gradlePluginPortal()
-  }
-}
-
-dependencyResolutionManagement {
-  repositories {
-    mavenCentral()
-  }
+repositories {
+  mavenCentral()
 }
 ```
+
+(or in `dependencyResolutionManagement { repositories { ... } }` in `settings.gradle.kts`, if that is
+where the app declares them).
 
 ### 2. Apply the plugin
 
@@ -52,7 +50,7 @@ In `build.gradle.kts`:
 
 ```kotlin
 plugins {
-  id("org.pageseeder.berlioz-dev") version "0.5.0"
+  id("org.pageseeder.berlioz-dev") version "0.6.0"
 }
 ```
 
@@ -60,7 +58,7 @@ or, with a version catalog (`gradle/libs.versions.toml`):
 
 ```toml
 [versions]
-berlioz-dev = "0.5.0"
+berlioz-dev = "0.6.0"
 
 [plugins]
 berlioz-dev = { id = "org.pageseeder.berlioz-dev", version.ref = "berlioz-dev" }
@@ -98,8 +96,8 @@ berliozDev {
 }
 ```
 
-`httpPort = 8999` is the same as `httpPort.set(8999)`: either form works. Collections are added to
-with `.add(...)` or `.addAll(...)`; `=` replaces them.
+Settings are assigned with `=`, as above (`httpPort.set(8999)` is the same).
+Collections are added to with `.add(...)` or `.addAll(...)`; `=` replaces them.
 
 ## Running the server
 
@@ -116,6 +114,7 @@ prints its URLs:
 Berlioz dev server started:
   http://myapp.localhost:8999/
   https://myapp.localhost:8443/  (self-signed certificate)
+Libraries: 30 in /path/to/myapp/build/berlioz-dev/appRun-lib/WEB-INF/lib
 Jetty logs: /path/to/myapp/build/berlioz-dev/jetty.log (warnings and errors shown here too)
 Press ENTER to stop.
 ```
@@ -150,6 +149,23 @@ web application from being stopped or redeployed cleanly.
   that is synchronised with the source every 500 ms, so allow half a second.
 - **Java classes and dependencies**: restart the server (`appRun` rebuilds them first).
 - **`.env` file and `berliozDev { ... }` settings**: restart the server.
+
+### Libraries (`WEB-INF/lib`)
+
+The jars of the webapp classpath are laid out in `build/berlioz-dev/appRun-lib/WEB-INF/lib`
+(`appRunDebug-lib` for `appRunDebug`), emptied at each start, and Jetty combines that directory with
+the webapp directory. The application sees them in `WEB-INF/lib`, as in the WAR: bzadmin lists them,
+for example. Compiled classes are added to the class loader directly. If the directory cannot be
+emptied (on Windows, a jar may still be open in another process), a new one is used in
+`appRun-lib-fallback`, emptied at a later start.
+
+The launcher warns about what would make the application differ from the WAR, or depend on chance,
+and says what to do:
+
+- a jar with the same file name (ignoring case) as another one, or as a jar in the webapp's own
+  `WEB-INF/lib`: the WAR can hold only one of them, so the second one is left out;
+- jars with classes in common: which copy is used depends on the order Jetty loads the jars in (by
+  file name, here as in production). Exclude one of the dependencies unless they are meant to overlap.
 
 ### Staying logged in across restarts
 
@@ -446,21 +462,6 @@ rather than `src/main/webapp`. Always edit the source: changes made to the copy 
 To serve `src/main/webapp` directly, turn replacement off with `tokens.empty()` (this also turns it
 off in the WAR).
 
-The jars of the webapp classpath are laid out in `build/berlioz-dev/appRun-lib/WEB-INF/lib`
-(`appRunDebug-lib` for `appRunDebug`), emptied at each start, and Jetty combines that directory with
-the webapp directory. The application sees them in `WEB-INF/lib`, as in the WAR: bzadmin lists them,
-for example. Compiled classes are added to the class loader directly. If the directory cannot be
-emptied (on Windows, a jar may still be open in another process), a new one is used in
-`appRun-lib-fallback`, emptied at a later start.
-
-The launcher warns about what would make the application differ from the WAR, or depend on chance,
-and says what to do:
-
-- a jar with the same file name (ignoring case) as another one, or as a jar in the webapp's own
-  `WEB-INF/lib`: the WAR can hold only one of them, so the second one is left out;
-- jars with classes in common: which copy is used depends on the order Jetty loads the jars in (by
-  file name, here as in production). Exclude one of the dependencies unless they are meant to overlap.
-
 ## HTTPS and host names
 
 HTTPS is enabled by default with a self-signed certificate, created on the first run in the
@@ -564,6 +565,15 @@ has non-daemon threads still active (see *Running the server*). Wait for them to
 task with Ctrl+C. Idle executor workers may remain alive until their executor is shut down or an
 idle timeout expires; stop them when the web application is destroyed in a
 `ServletContextListener.contextDestroyed()`.
+
+**"Libraries left out of WEB-INF/lib" or "Libraries with classes in common"**: two jars clash, so
+the application may behave differently from the WAR or after an upgrade (see
+[Libraries](#libraries-web-inflib)). Exclude one of the dependencies, or remove the jar from the
+webapp directory.
+
+**"Unable to save sessions"**: the session directory cannot be used (for example, it belongs to
+another user), so sessions are only kept until the server stops. Delete `build/berlioz-dev/sessions`
+or check its permissions.
 
 **ENTER doesn't stop the server**: the console doesn't forward input (some IDE run windows); use Ctrl+C
 or the IDE's *Stop* button.

@@ -26,6 +26,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `tokens.put(...)` and `filteredFiles.add(...)` dropped the defaults (`APP_VERSION`, `APP_DATE`,
+  `WEB-INF/config/config.xml`), so `@APP_VERSION@` was left as is in the WAR: they now add to them, as
+  documented. `tokens = ...` and `filteredFiles = ...` still replace them.
 - `appRun` and `appRunDebug` lay out the webapp's jars as `WEB-INF/lib`, as in the WAR, so the web
   application can list them (`ServletContext.getResourcePaths("/WEB-INF/lib/")`): bzadmin's list of
   libraries (Berlioz `ListLibraries`) was empty. The jars are hard-linked (or copied) into
