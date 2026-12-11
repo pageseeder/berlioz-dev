@@ -21,7 +21,7 @@ class WebInfLibTest {
   Path dir;
 
   @Test
-  void laysOutJarsAndKeepsOtherEntriesOnTheExtraClasspath() throws IOException {
+  void laysOutJarsLeavesOutDuplicatesAndKeepsDirectoriesOnTheExtraClasspath() throws IOException {
     Path classes = Files.createDirectories(dir.resolve("classes"));
     Path a = write(dir.resolve("repo/a/lib-a-1.0.jar"), "a");
     Path b = write(dir.resolve("repo/b/lib-b-2.0.jar"), "b");
@@ -37,7 +37,7 @@ class WebInfLibTest {
     assertEquals("a", Files.readString(libDir.resolve("lib-a-1.0.jar")));
     assertEquals("b", Files.readString(libDir.resolve("lib-b-2.0.jar")));
     assertFalse(Files.exists(libDir.resolve("stale-0.1.jar")));
-    assertEquals(List.of(classes.toString(), duplicate.toString()), lib.extraClasspath());
+    assertEquals(List.of(classes.toString()), lib.extraClasspath());
   }
 
   @Test

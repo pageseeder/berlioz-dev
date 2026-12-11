@@ -22,8 +22,10 @@ import org.eclipse.jetty.util.IO;
  * does), which it would not if they were only added to the class loader.
  *
  * <p>The jars are hard-linked when possible, otherwise copied; the directory is emptied first.
- * Directories (such as compiled classes) and jars whose file name is already taken remain on the
- * extra classpath.
+ * Directories (such as compiled classes) remain on the extra classpath. A jar whose file name is
+ * already taken is left out with a warning, as in the WAR, where {@code WEB-INF/lib} holds only one
+ * file per name: it must not go on the extra classpath, which Jetty searches before
+ * {@code WEB-INF/lib}, or it would shadow the first one.
  */
 final class WebInfLib {
 
@@ -71,14 +73,15 @@ final class WebInfLib {
           Path target = lib.resolve(name);
           link(path, target);
           jars.add(target);
-          continue;
+        } else {
+          duplicates.add(entry);
         }
-        duplicates.add(entry);
+        continue;
       }
       extra.add(entry);
     }
     if (!duplicates.isEmpty()) {
-      System.err.println("[WARNING] Libraries with the same file name as another one, left out of WEB-INF/lib: "
+      System.err.println("[WARNING] Libraries with the same file name as another one, left out of the classpath: "
           + String.join(", ", duplicates));
     }
     return new WebInfLib(dir, jars, extra);
