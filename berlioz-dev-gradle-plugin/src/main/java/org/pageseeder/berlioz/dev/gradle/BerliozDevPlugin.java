@@ -86,9 +86,11 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
     extension.getKeystore().convention(layout.getBuildDirectory().file("berlioz-dev/keystore.p12"));
     extension.getJettyLog().convention(layout.getBuildDirectory().file("berlioz-dev/jetty.log"));
     String today = LocalDate.now().format(DateTimeFormatter.ISO_DATE);
-    extension.getTokens().convention(project.provider(() ->
+    // Initial values rather than conventions, so that put(...) and add(...) keep the defaults
+    // (on a property that only has a convention, Gradle drops it; append(...) needs Gradle 8.7)
+    extension.getTokens().set(project.provider(() ->
         Map.of("APP_VERSION", project.getVersion().toString(), "APP_DATE", today)));
-    extension.getFilteredFiles().convention(List.of("WEB-INF/config/config.xml"));
+    extension.getFilteredFiles().set(List.of("WEB-INF/config/config.xml"));
     extension.getJettyModules().convention(Set.of());
     extension.getPersistentSessions().convention(false);
     extension.getDockerfile().convention(layout.getProjectDirectory().file("Dockerfile"));

@@ -1,5 +1,6 @@
 package org.pageseeder.berlioz.dev.gradle;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -200,6 +201,33 @@ class BerliozDevPluginFunctionalTest {
       String unfiltered = new String(war.getInputStream(war.getEntry("WEB-INF/config/other.xml")).readAllBytes());
       assertTrue(filtered.equals("<app version=\"1.2.3\" date=\"" + LocalDate.now() + "\"/>"), filtered);
       assertTrue(unfiltered.contains("@APP_VERSION@"), unfiltered);
+    }
+  }
+
+  @ParameterizedTest(name = "Gradle {0}")
+  @MethodSource("gradleVersions")
+  void addsTokensAndFilteredFilesToTheDefaults(String gradleVersion) throws IOException {
+    Files.writeString(projectDir.resolve("settings.gradle.kts"), "rootProject.name = \"sample\"\n");
+    Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",
+        "plugins { id(\"org.pageseeder.berlioz-dev\") }",
+        "version = \"1.2.3\"",
+        "berliozDev {",
+        "  tokens.put(\"BUILD_ENV\", \"local\")",
+        "  filteredFiles.add(\"WEB-INF/config/other.xml\")",
+        "}",
+        ""));
+    Path config = projectDir.resolve("src/main/webapp/WEB-INF/config");
+    Files.createDirectories(config);
+    Files.writeString(config.resolve("config.xml"), "<app version=\"@APP_VERSION@\" env=\"@BUILD_ENV@\"/>");
+    Files.writeString(config.resolve("other.xml"), "<app version=\"@APP_VERSION@\"/>");
+
+    run(gradleVersion, "war", "--configuration-cache");
+
+    try (ZipFile war = new ZipFile(projectDir.resolve("build/libs/sample-1.2.3.war").toFile())) {
+      String filtered = new String(war.getInputStream(war.getEntry("WEB-INF/config/config.xml")).readAllBytes());
+      String added = new String(war.getInputStream(war.getEntry("WEB-INF/config/other.xml")).readAllBytes());
+      assertEquals("<app version=\"1.2.3\" env=\"local\"/>", filtered);
+      assertEquals("<app version=\"1.2.3\"/>", added);
     }
   }
 
