@@ -47,6 +47,23 @@ public abstract class BerliozDevExtension {
   /** {@return the Berlioz application data directory, passed as {@code -Dberlioz.appdata} (default: none)} */
   public abstract DirectoryProperty getAppdata();
 
+  /**
+   * How much Berlioz reports on the console at startup and shutdown, passed as
+   * {@code -Dberlioz.console} (default: {@code normal}), case-insensitive:
+   * <ul>
+   *   <li>{@code quiet}: one summary line, then every warning and error</li>
+   *   <li>{@code normal}: one status line per section, warnings and errors</li>
+   *   <li>{@code verbose}: also the files looked at, where each setting came from and stack traces</li>
+   *   <li>{@code legacy}: the format of Berlioz 0.14.7 (deprecated, removed in Berlioz 1.0)</li>
+   * </ul>
+   * Read by Berlioz 0.14.8 and later, ignored by older versions. As a system property, it takes
+   * precedence over the {@code BERLIOZ_CONSOLE} environment variable (e.g. in a {@code .env} file),
+   * but not over a {@code berlioz.console} parameter in {@code web.xml}.
+   *
+   * @return the Berlioz console level
+   */
+  public abstract Property<String> getConsole();
+
   /** {@return the web application source directory (default: {@code src/main/webapp})} */
   public abstract DirectoryProperty getWebappDirectory();
 

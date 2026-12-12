@@ -67,6 +67,7 @@ class BerliozDevPluginFunctionalTest {
 
     String output = run(gradleVersion, "printArgs").getOutput();
     assertTrue(output.contains("-Dberlioz.mode=local"), output);
+    assertTrue(output.contains("-Dberlioz.console=normal"), output);
     assertTrue(output.contains("--hostname=sample.localhost"), output);
     assertTrue(output.contains("--http-port=8999"), output);
     assertTrue(output.contains("--webinf-include-jar-pattern=.*/sample-[^/]*\\.jar$"), output);
@@ -292,14 +293,14 @@ class BerliozDevPluginFunctionalTest {
 
     String output = colorRun(gradleVersion, env, "--console=plain");
     assertTrue(output.contains("--color=never"), output);
-    assertTrue(output.contains("-Dberlioz.color=never, -Dberlioz.color=never"), output);
+    assertTrue(output.contains("-Dberlioz.color=never, -Dberlioz.console=normal, -Dberlioz.color=never"), output);
     assertTrue(output.contains("Configuration cache entry stored"), output);
     // A different console with the same configuration cache entry
     output = colorRun(gradleVersion, env, "--console=rich");
     assertTrue(output.contains("Configuration cache entry reused"), output);
     assertTrue(output.contains("--color=always"), output);
     // The app's JVM arguments come last, so they can override it
-    assertTrue(output.contains("-Dberlioz.color=always, -Dberlioz.color=never"), output);
+    assertTrue(output.contains("-Dberlioz.color=always, -Dberlioz.console=normal, -Dberlioz.color=never"), output);
     output = colorRun(gradleVersion, environment("1"), "--console=rich");
     assertTrue(output.contains("--color=never"), output);
     // An empty NO_COLOR does not count
@@ -320,6 +321,37 @@ class BerliozDevPluginFunctionalTest {
         printArgs));
     String failure = runner(gradleVersion, "printArgs").withEnvironment(env).buildAndFail().getOutput();
     assertTrue(failure.contains("Unsupported value 'sometimes' for berliozDev.color: expected auto, always, never"), failure);
+  }
+
+  @ParameterizedTest(name = "Gradle {0}")
+  @MethodSource("gradleVersions")
+  void passesConsoleLevel(String gradleVersion) throws IOException {
+    Files.createDirectories(projectDir.resolve("src/main/webapp"));
+    Files.writeString(projectDir.resolve("settings.gradle.kts"), "rootProject.name = \"sample\"\n");
+    String printArgs = String.join("\n",
+        "tasks.register(\"printArgs\") {",
+        "  val jvm = tasks.named<JavaExec>(\"appRunWar\").map { t -> t.jvmArgumentProviders.flatMap { it.asArguments() } }",
+        "  doLast { println(\"JVM=\" + jvm.get()) }",
+        "}",
+        "");
+    Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",
+        "plugins { id(\"org.pageseeder.berlioz-dev\") }",
+        "berliozDev {",
+        "  console.set(\"Verbose\")",
+        "  jvmArgs.add(\"-Dberlioz.console=quiet\")",
+        "}",
+        printArgs));
+    String output = run(gradleVersion, "printArgs", "--configuration-cache").getOutput();
+    // In lower case, before the app's JVM arguments, so they can override it
+    assertTrue(output.contains("-Dberlioz.console=verbose, -Dberlioz.console=quiet"), output);
+
+    Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",
+        "plugins { id(\"org.pageseeder.berlioz-dev\") }",
+        "berliozDev { console.set(\"loud\") }",
+        printArgs));
+    String failure = runner(gradleVersion, "printArgs").buildAndFail().getOutput();
+    assertTrue(failure.contains("Unsupported value 'loud' for berliozDev.console: expected quiet, normal, verbose, legacy"),
+        failure);
   }
 
   /** Runs {@code printArgs} with the configuration cache and returns its output without escape codes. */

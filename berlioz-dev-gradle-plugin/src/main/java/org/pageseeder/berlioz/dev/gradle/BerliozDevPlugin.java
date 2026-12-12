@@ -103,6 +103,7 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
     extension.getPersistentSessions().convention(false);
     extension.getDockerfile().convention(layout.getProjectDirectory().file("Dockerfile"));
     extension.getColor().convention("auto");
+    extension.getConsole().convention("normal");
 
     project.getTasks().named(WarPlugin.WAR_TASK_NAME, War.class, war -> {
       war.getInputs().property("berliozDev.tokens", extension.getTokens());
@@ -212,6 +213,7 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
       jvmArguments.getMode().set(extension.getMode());
       jvmArguments.getAppdata().set(extension.getAppdata());
       jvmArguments.getColor().set(color);
+      jvmArguments.getConsole().set(extension.getConsole());
       jvmArguments.getJvmArgs().set(extension.getJvmArgs());
       task.getJvmArgumentProviders().add(jvmArguments);
 

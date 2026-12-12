@@ -2,7 +2,9 @@ package org.pageseeder.berlioz.dev.gradle;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
+import org.gradle.api.InvalidUserDataException;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
@@ -15,9 +17,13 @@ import org.gradle.process.CommandLineArgumentProvider;
 /**
  * JVM arguments of the dev server: Berlioz system properties and additional arguments.
  *
- * <p>{@code -Dberlioz.color} comes before the additional arguments, so that they can override it.
+ * <p>{@code -Dberlioz.color} and {@code -Dberlioz.console} come before the additional arguments, so
+ * that they can override them.
  */
 public abstract class DevServerJvmArguments implements CommandLineArgumentProvider {
+
+  /** The values of {@link BerliozDevExtension#getConsole()}. */
+  static final List<String> CONSOLE_LEVELS = List.of("quiet", "normal", "verbose", "legacy");
 
   /** Creates the arguments; Gradle instantiates them and the plugin sets their values. */
   public DevServerJvmArguments() {
@@ -36,6 +42,10 @@ public abstract class DevServerJvmArguments implements CommandLineArgumentProvid
   @Nested
   public abstract Property<ConsoleColor> getColor();
 
+  /** {@return how much Berlioz reports at startup and shutdown, passed as {@code -Dberlioz.console}} */
+  @Input
+  public abstract Property<String> getConsole();
+
   /** {@return the additional JVM arguments} */
   @Input
   public abstract ListProperty<String> getJvmArgs();
@@ -53,8 +63,24 @@ public abstract class DevServerJvmArguments implements CommandLineArgumentProvid
       args.add("-Dberlioz.appdata=" + getAppdata().get().getAsFile().getAbsolutePath());
     }
     args.add("-Dberlioz.color=" + getColor().get().resolve());
+    args.add("-Dberlioz.console=" + consoleLevel(getConsole().get()));
     args.addAll(getJvmArgs().get());
     return args;
+  }
+
+  /**
+   * {@return the level in lower case, as Berlioz expects it}
+   *
+   * @throws InvalidUserDataException if it is not one of {@link #CONSOLE_LEVELS} (case-insensitive):
+   *         Berlioz would only warn and use {@code normal}
+   */
+  static String consoleLevel(String value) {
+    String level = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    if (!CONSOLE_LEVELS.contains(level)) {
+      throw new InvalidUserDataException("Unsupported value '" + value + "' for berliozDev.console: expected "
+          + String.join(", ", CONSOLE_LEVELS));
+    }
+    return level;
   }
 
 }

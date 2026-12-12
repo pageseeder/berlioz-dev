@@ -248,6 +248,7 @@ All settings are in the `berliozDev { ... }` extension.
 | `contextPath` | `/` | Context path of the web application |
 | `mode` | none | Berlioz mode, passed as `-Dberlioz.mode` (e.g. `local`, `dev`) |
 | `appdata` | none | Berlioz application data directory, passed as `-Dberlioz.appdata` |
+| `console` | `normal` | How much Berlioz reports at startup and shutdown: `quiet`, `normal`, `verbose` or `legacy`, passed as `-Dberlioz.console` (see [Logs](#logs)) |
 | `webappDirectory` | `src/main/webapp` | Web application source directory |
 | `tokens` | `APP_VERSION`, `APP_DATE` | Tokens replaced in the filtered files (see [Tokens](#tokens-and-filtered-files)) |
 | `filteredFiles` | `WEB-INF/config/config.xml` | Ant-style patterns of the files in which tokens are replaced |
@@ -432,6 +433,28 @@ berliozDev {
   // jettyLog.convention(null as RegularFile?)  // console (= null falls back to the default)
 }
 ```
+
+### Berlioz startup report
+
+Berlioz 0.14.8 and later report startup and shutdown at the level set with `berliozDev.console`,
+passed as `-Dberlioz.console` (older versions ignore it):
+
+| Level | Shows |
+|---|---|
+| `quiet` | One summary line, then every warning and error |
+| `normal` (default) | One status line per section, warnings and errors |
+| `verbose` | Also the files looked at, where each setting came from and stack traces |
+| `legacy` | The format of Berlioz 0.14.7 (deprecated, removed in Berlioz 1.0) |
+
+```kotlin
+berliozDev {
+  console = "verbose"
+}
+```
+
+Warnings and errors are shown at every level. Since the plugin always sets the system property, it
+takes precedence over a `BERLIOZ_CONSOLE` environment variable (in a `.env` file, for example): use
+this setting instead. A `berlioz.console` parameter in `web.xml` still wins over both.
 
 ## Colors in the console
 

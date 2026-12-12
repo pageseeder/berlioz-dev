@@ -34,6 +34,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   system property, which Berlioz and the app's logging configuration (e.g. a `logback-local.xml`
   pattern, see the user guide) can read.
 
+- `berliozDev.console` (`normal` by default, `quiet`, `verbose` or `legacy`) sets how much Berlioz
+  0.14.8 and later report at startup and shutdown, passed as `-Dberlioz.console`; older versions of
+  Berlioz ignore it.
+
 ### Fixed
 
 - `tokens.put(...)` and `filteredFiles.add(...)` dropped the defaults (`APP_VERSION`, `APP_DATE`,
