@@ -78,14 +78,27 @@ final class JettyLog {
 
   /** Whether a log entry is a warning or an error. */
   static boolean isWarningOrError(String entry) {
+    String level = level(entry);
+    return level != null && (level.startsWith("WARN") || level.equals("ERROR"));
+  }
+
+  /** The level in the header of a log entry, or {@code null} if it has none. */
+  private static String level(String entry) {
     Matcher matcher = LEVEL.matcher(entry);
-    if (!matcher.find()) return false;
-    String level = matcher.group(1);
-    return level.startsWith("WARN") || level.equals("ERROR");
+    return matcher.find() ? matcher.group(1) : null;
   }
 
   /**
-   * Writes everything to the file and copies warnings and errors to the console.
+   * The entry as printed on the console: warnings in {@link Console#warning(String) yellow},
+   * errors in {@link Console#error(String) red}, stack trace included, when colors are on.
+   */
+  static String forConsole(String entry) {
+    return "ERROR".equals(level(entry)) ? Console.error(entry) : Console.warning(entry);
+  }
+
+  /**
+   * Writes everything to the file and copies warnings and errors to the console, colored there
+   * only, so that the file never contains escape codes.
    *
    * <p>{@link StdErrAppender} prints each entry, stack trace included, with a single
    * {@code println(Object)}; anything written otherwise only goes to the file.
@@ -108,7 +121,7 @@ final class JettyLog {
     @Override
     public void println(String x) {
       super.println(x);
-      if (x != null && isWarningOrError(x)) console.println(x);
+      if (x != null && isWarningOrError(x)) console.println(forConsole(x));
     }
 
   }

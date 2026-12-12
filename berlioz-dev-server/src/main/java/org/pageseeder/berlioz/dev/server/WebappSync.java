@@ -80,7 +80,7 @@ final class WebappSync {
           Thread.currentThread().interrupt();
         } catch (IOException | UncheckedIOException ex) {
           // Typically a file being saved while scanning: retry on the next poll
-          System.err.println("[berlioz-dev] Unable to sync web application: " + ex.getMessage());
+          System.err.println(Console.warning("[berlioz-dev] Unable to sync web application: " + ex.getMessage()));
         }
       }
     }, "berlioz-dev-webapp-sync");
@@ -105,7 +105,7 @@ final class WebappSync {
     }
     this.snapshot = current;
     if (!changed.isEmpty()) {
-      System.out.println("[berlioz-dev] Synced " + String.join(", ", changed));
+      System.out.println(Console.detail("[berlioz-dev] Synced " + String.join(", ", changed)));
     }
   }
 

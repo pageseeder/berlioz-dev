@@ -261,6 +261,7 @@ All settings are in the `berliozDev { ... }` extension.
 | `jettyModules` | none | Optional Jetty modules, named as in `start.jar --add-modules` (see [Jetty modules](#jetty-modules-and-production-differences)) |
 | `persistentSessions` | `false` | Keeps sessions across restarts in `build/berlioz-dev/sessions` (see [Staying logged in](#staying-logged-in-across-restarts)) |
 | `dockerfile` | `Dockerfile` | Dockerfile compared with the local configuration by `jettyConfig` |
+| `color` | `auto` | Colors in the console: `auto`, `always` or `never`, passed to the server as `-Dberlioz.color` (see [Colors](#colors-in-the-console)) |
 
 ### Examples
 
@@ -431,6 +432,73 @@ berliozDev {
   // jettyLog.convention(null as RegularFile?)  // console (= null falls back to the default)
 }
 ```
+
+## Colors in the console
+
+The run tasks color their console output so that the important lines stand out: the "started"
+block, warnings, errors and Jetty's warnings. Without colors, IntelliJ shows everything the server
+prints on standard error in red and the rest in white, and a terminal shows both alike.
+
+The server cannot tell on its own whether a person is watching: its output is a pipe to Gradle.
+The plugin decides, with `berliozDev.color`:
+
+- `always` or `never`: as set, whatever the rules below say.
+- `auto` (default), checking in order:
+  1. the `NO_COLOR` environment variable is set and not empty ([no-color.org](https://no-color.org)): no colors;
+  2. `TERM` is `dumb`: no colors;
+  3. Gradle's console is plain (`--console=plain`): no colors; otherwise (`rich`, `verbose`, `auto`): colors.
+
+Gradle cannot tell whether its client is attached to a terminal, so `auto` assumes it is. When the
+output goes to a file or to CI, turn colors off with any of:
+
+```shell
+./gradlew appRun --console=plain
+NO_COLOR=1 ./gradlew appRun
+```
+
+```kotlin
+berliozDev {
+  color = "never"
+}
+```
+
+The decision is passed to the launcher (`--color=always|never`) and to the web application as the
+`berlioz.color` system property (`always` or `never`), set before `jvmArgs`, which can override it.
+Only the 16 basic ANSI colors are used, so that terminal themes can adjust them, and each line is
+reset at its end:
+
+| Role | Style | Launcher | Berlioz banner | Logback |
+|---|---|---|---|---|
+| success | green | "Berlioz dev server started:" | `Done!`, `… OK ---` | – |
+| link | bold | URLs printed at startup | – | – |
+| warning | yellow | `[WARNING] …`, Jetty `WARN` lines | `(!) …` | `%highlight`: red |
+| error | red | failure to start, Jetty `ERROR` lines | `… FAIL ---` | `%highlight`: bold red |
+| detail | bright black (gray) | `Synced …`, `Libraries:`, `Jetty logs:` and other details | `[BERLIOZ_INIT]`/`[BERLIOZ_STOP]` prefix | `%gray(%logger)` |
+| info | default | other lines | other lines | `%highlight`: INFO blue |
+
+The Jetty log file never contains escape codes: only the copy of its warnings and errors on the
+console is colored. Logback's `%highlight` shows warnings in red rather than yellow; matching the
+launcher would take a custom converter.
+
+Berlioz prints its start and stop banner in color in versions that read `berlioz.color`; others
+ignore it. The app's logging only uses colors if its configuration says so. With mode `local`,
+Berlioz loads `WEB-INF/config/logback-local.xml`, which can choose its pattern from the property
+through logback's nested variable substitution (no Janino or `<if>` needed):
+
+```xml
+<property name="PATTERN_always" value="%highlight(%-5level) %gray(%logger{30}) - %msg%n"/>
+<property name="PATTERN_never"  value="%-5level %logger{30} - %msg%n"/>
+
+<appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+  <encoder>
+    <pattern>${PATTERN_${berlioz.color:-never}}</pattern>
+  </encoder>
+</appender>
+```
+
+When the property is missing (the WAR in production, tests), the pattern is the plain one. Keep the
+default configurations (`logback.xml`, `logback-default.xml`) without colors, since they serve
+production.
 
 ## Tokens and filtered files
 

@@ -102,6 +102,7 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
     extension.getJettyModules().convention(Set.of());
     extension.getPersistentSessions().convention(false);
     extension.getDockerfile().convention(layout.getProjectDirectory().file("Dockerfile"));
+    extension.getColor().convention("auto");
 
     project.getTasks().named(WarPlugin.WAR_TASK_NAME, War.class, war -> {
       war.getInputs().property("berliozDev.tokens", extension.getTokens());
@@ -201,9 +202,16 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
       task.doLast(new CheckPortsAction(extension.getHttpPort(), httpsPort, debugPort,
           CheckPortsAction.When.AFTER_STOP));
 
+      // Resolved when the arguments are computed (see ConsoleColor), for the launcher and the web application
+      ConsoleColor color = project.getObjects().newInstance(ConsoleColor.class);
+      color.getSetting().set(extension.getColor());
+      color.getNoColor().set(project.getProviders().environmentVariable("NO_COLOR"));
+      color.getTerm().set(project.getProviders().environmentVariable("TERM"));
+
       DevServerJvmArguments jvmArguments = project.getObjects().newInstance(DevServerJvmArguments.class);
       jvmArguments.getMode().set(extension.getMode());
       jvmArguments.getAppdata().set(extension.getAppdata());
+      jvmArguments.getColor().set(color);
       jvmArguments.getJvmArgs().set(extension.getJvmArgs());
       task.getJvmArgumentProviders().add(jvmArguments);
 
@@ -242,6 +250,7 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
       arguments.getRequestLog().set(project.getLayout().getBuildDirectory().file("berlioz-dev/request.log"));
       arguments.getPersistentSessions().set(extension.getPersistentSessions());
       arguments.getSessionStore().set(project.getLayout().getBuildDirectory().dir("berlioz-dev/sessions"));
+      arguments.getColor().set(color);
       task.getArgumentProviders().add(arguments);
 
       if (debug) {

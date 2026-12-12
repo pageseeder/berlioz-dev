@@ -48,12 +48,12 @@ final class Sessions {
       String notPrivate = makePrivate(dir);
       if (!Files.isWritable(dir)) throw new IOException(notPrivate != null ? notPrivate : "not writable");
       if (notPrivate != null) {
-        System.err.println("[WARNING] Unable to make " + dir + " private to your user (" + notPrivate + "): other"
+        Console.warn("Unable to make " + dir + " private to your user (" + notPrivate + "): other"
             + " users of this machine may be able to read the saved sessions. Check the directory's owner"
             + " and permissions, or ignore this on a single-user machine.");
       }
     } catch (IOException ex) {
-      System.err.println("[WARNING] Unable to save sessions in " + dir + " (" + ex + "): they are kept"
+      Console.warn("Unable to save sessions in " + dir + " (" + ex + "): they are kept"
           + " in memory only, until the server stops. Delete the directory, or check its permissions, then restart.");
       return null;
     }

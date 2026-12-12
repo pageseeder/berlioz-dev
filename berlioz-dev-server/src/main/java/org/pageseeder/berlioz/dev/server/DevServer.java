@@ -87,6 +87,8 @@ import org.eclipse.jetty.util.ssl.SslContextFactory;
  *   <li>{@code sessions}: if set, sessions are saved in this directory and kept across restarts, as with
  *       the {@code session-store-file} module (which this directory takes precedence over); it is made
  *       private to the user where possible, sessions that can no longer be read are deleted, and they are kept in memory if the directory cannot be used</li>
+ *   <li>{@code color}: {@code always} to color the launcher's console output (ANSI escape codes), or
+ *       {@code never}, the default; the plugin decides, since this JVM's output is a pipe</li>
  * </ul>
  *
  * <p>Press ENTER to stop the server (end of input is ignored, so it keeps running when started
@@ -133,6 +135,8 @@ public final class DevServer {
     Map<String, List<String>> multiOptions = parse(args);
     Map<String, String> options = new HashMap<>();
     multiOptions.forEach((name, values) -> options.put(name, values.get(values.size() - 1)));
+    // Before any output
+    Console.setEnabled(parseColor(options.get("color")));
     Path jettyLog = null;
     String jettyLogOption = options.get("jetty-log");
     if (jettyLogOption != null && !jettyLogOption.isBlank()) {
@@ -141,7 +145,7 @@ public final class DevServer {
       if (JettyLog.redirectTo(file, System.err)) {
         jettyLog = file;
       } else {
-        System.err.println("[WARNING] Unable to redirect the Jetty logs to " + file + ": Jetty is not using jetty-slf4j-impl");
+        Console.warn("Unable to redirect the Jetty logs to " + file + ": Jetty is not using jetty-slf4j-impl");
       }
     }
     String warOption = options.get("war");
@@ -204,7 +208,7 @@ public final class DevServer {
       sessionStore = Sessions.store(server, Path.of(sessionsOption));
     }
     if (modules.contains("ee8-annotations") && !isPresent("org.eclipse.jetty.ee8.annotations.AnnotationConfiguration")) {
-      System.err.println("[WARNING] Jetty module ee8-annotations: jetty-ee8-annotations is not on the classpath");
+      Console.warn("Jetty module ee8-annotations: jetty-ee8-annotations is not on the classpath");
     }
     ServerConnector httpConnector = new ServerConnector(server, new HttpConnectionFactory(http));
     httpConnector.setPort(httpPort);
@@ -247,7 +251,7 @@ public final class DevServer {
       String webInfLibOption = options.get("webinf-lib");
       if (webInfLibOption != null && !webInfLibOption.isBlank() && !extraClasspath.isEmpty()) {
         webInfLib = WebInfLib.create(Path.of(webInfLibOption), extraClasspath, webapp);
-        for (String warning : webInfLib.warnings()) System.err.println("[WARNING] " + warning);
+        for (String warning : webInfLib.warnings()) Console.warn(warning);
         extraClasspath = webInfLib.extraClasspath();
         ResourceFactory resources = context.getResourceFactory();
         // The web application first, so that its own files win
@@ -273,7 +277,7 @@ public final class DevServer {
       // Jetty only extracts the WAR again if it is newer than the previous copy: always start afresh
       Path extracted = dir.toPath().resolve("webapp");
       if (war != null && !Cleanup.delete(extracted)) {
-        System.err.println("[WARNING] Unable to empty " + extracted + ": a file in it is probably still open in"
+        Console.warn("Unable to empty " + extracted + ": a file in it is probably still open in"
             + " another process (on Windows, an IDE or a server still running). Jetty may serve the files of"
             + " the previous WAR: stop that process, or delete the directory, then restart.");
       }
@@ -294,8 +298,8 @@ public final class DevServer {
       BindException bind = findBindException(ex);
       if (bind == null) throw ex;
       stopQuietly(server);
-      StringBuilder message = new StringBuilder("\n[WARNING] Unable to start the Berlioz dev server: ")
-          .append(bind.getMessage()).append('\n');
+      StringBuilder message = new StringBuilder("\n")
+          .append(Console.error("[WARNING] Unable to start the Berlioz dev server: " + bind.getMessage())).append('\n');
       for (Map.Entry<Integer, String> port : ports.entrySet()) {
         List<String> owners = Ports.owners(port.getKey());
         if (!owners.isEmpty()) {
@@ -317,25 +321,26 @@ public final class DevServer {
     if (sync != null) sync.watch();
 
     String webDefaults = WebDefaults.check(context);
-    if (webDefaults != null) System.err.println(webDefaults);
+    if (webDefaults != null) System.err.println(Console.warning(webDefaults));
 
-    StringBuilder ready = new StringBuilder("\nBerlioz dev server started:\n");
-    ready.append("  http://").append(hostname).append(':').append(httpPort).append(contextPath).append('\n');
+    StringBuilder ready = new StringBuilder("\n").append(Console.success("Berlioz dev server started:")).append('\n');
+    ready.append("  ").append(Console.link("http://" + hostname + ':' + httpPort + contextPath)).append('\n');
     if (httpsPort != null) {
-      ready.append("  https://").append(hostname).append(':').append(httpsPort).append(contextPath)
+      ready.append("  ").append(Console.link("https://" + hostname + ':' + httpsPort + contextPath))
           .append("  (self-signed certificate)\n");
     }
+    List<String> details = new ArrayList<>();
     if (webInfLib != null) {
-      ready.append("Libraries: ").append(webInfLib.jars().size()).append(" in ")
-          .append(webInfLib.root().resolve("WEB-INF").resolve("lib")).append('\n');
+      details.add("Libraries: " + webInfLib.jars().size() + " in " + webInfLib.root().resolve("WEB-INF").resolve("lib"));
     }
-    if (war != null) ready.append("WAR: ").append(war).append(" (rebuild and restart to apply changes)\n");
-    if (!modules.isEmpty()) ready.append("Jetty modules: ").append(String.join(", ", modules)).append('\n');
-    if (jettyLog != null) ready.append("Jetty logs: ").append(jettyLog).append(" (warnings and errors shown here too)\n");
-    if (requestLog != null) ready.append("Request log: ").append(requestLog).append('\n');
+    if (war != null) details.add("WAR: " + war + " (rebuild and restart to apply changes)");
+    if (!modules.isEmpty()) details.add("Jetty modules: " + String.join(", ", modules));
+    if (jettyLog != null) details.add("Jetty logs: " + jettyLog + " (warnings and errors shown here too)");
+    if (requestLog != null) details.add("Request log: " + requestLog);
     if (sessionStore != null) {
-      ready.append("Sessions: ").append(sessionStore).append(" (kept across restarts, attributes must be serializable)\n");
+      details.add("Sessions: " + sessionStore + " (kept across restarts, attributes must be serializable)");
     }
+    for (String detail : details) ready.append(Console.detail(detail)).append('\n');
     ready.append("Press ENTER to stop.\n");
     System.out.println(ready);
 
@@ -355,7 +360,7 @@ public final class DevServer {
   private static void reportLingeringThreads(ClassLoader webappLoader) throws InterruptedException {
     List<Thread> lingering = LingeringThreads.find(LINGERING_THREADS_GRACE);
     if (lingering.isEmpty()) return;
-    System.err.println(LingeringThreads.describe(lingering, webappLoader));
+    System.err.println(Console.warning(LingeringThreads.describe(lingering, webappLoader)));
   }
 
   /**
@@ -366,7 +371,7 @@ public final class DevServer {
     try {
       server.stop();
     } catch (Exception ex) {
-      System.err.println("[WARNING] Error while stopping the Berlioz dev server: " + ex);
+      Console.warn("Error while stopping the Berlioz dev server: " + ex);
     }
     List<String> held = new ArrayList<>();
     for (Map.Entry<Integer, String> port : ports.entrySet()) {
@@ -377,8 +382,7 @@ public final class DevServer {
       }
     }
     if (!held.isEmpty()) {
-      System.err.println("[WARNING] Port(s) still in use after stopping the Berlioz dev server: "
-          + String.join("; ", held));
+      Console.warn("Port(s) still in use after stopping the Berlioz dev server: " + String.join("; ", held));
     }
   }
 
@@ -409,7 +413,7 @@ public final class DevServer {
     Thread listener = new Thread(() -> {
       try (BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
         if (in.readLine() != null) {
-          System.out.println("Stopping Berlioz dev server...");
+          System.out.println(Console.detail("Stopping Berlioz dev server..."));
           stop(server, ports, stopped);
         }
       } catch (Exception ex) {
@@ -430,7 +434,7 @@ public final class DevServer {
       throws IOException, InterruptedException {
     if (Files.exists(keystore)) {
       if (!isOwnCertificateForOtherHost(keystore, password, hostname)) return;
-      System.out.println("Replacing self-signed certificate in " + keystore + " to cover " + hostname);
+      System.out.println(Console.detail("Replacing self-signed certificate in " + keystore + " to cover " + hostname));
       Files.delete(keystore);
     }
     Path parent = keystore.getParent();
@@ -450,7 +454,7 @@ public final class DevServer {
     if (process.waitFor() != 0) {
       throw new IOException("Unable to create the development keystore " + keystore + " with " + keytool);
     }
-    System.out.println("Created self-signed certificate for " + hostname + " in " + keystore);
+    System.out.println(Console.detail("Created self-signed certificate for " + hostname + " in " + keystore));
   }
 
   /**
@@ -486,6 +490,13 @@ public final class DevServer {
       if (!entry.isBlank() && new File(entry).exists()) entries.add(entry);
     }
     return String.join(",", entries);
+  }
+
+  /** Whether to color the console output: {@code always} or {@code never} (the default when absent). */
+  static boolean parseColor(String value) {
+    if (value == null || value.equals("never")) return false;
+    if (value.equals("always")) return true;
+    throw new IllegalArgumentException("Expected --color=always or --color=never but got: --color=" + value);
   }
 
   private static Map<String, List<String>> parse(String[] args) {

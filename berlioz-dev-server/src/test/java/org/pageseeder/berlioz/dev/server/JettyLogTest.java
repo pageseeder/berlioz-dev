@@ -48,6 +48,37 @@ class JettyLogTest {
     assertTrue(consoleText.contains("IllegalStateException: boom"), consoleText);
     assertTrue(consoleText.contains("\tat "), consoleText);
     assertEquals(2, fileText.lines().filter(l -> l.matches("^\\d{4}-.*")).count(), fileText);
+    assertFalse(consoleText.contains("\u001B["), consoleText);
+  }
+
+  @Test
+  void colorsConsoleCopyButNeverTheFile() {
+    Console.setEnabled(true);
+    try {
+      ByteArrayOutputStream file = new ByteArrayOutputStream();
+      ByteArrayOutputStream console = new ByteArrayOutputStream();
+      JettyLoggerConfiguration config = new JettyLoggerConfiguration();
+      StdErrAppender appender = new StdErrAppender(config,
+          new JettyLog.TeeStream(file, new PrintStream(console, true, StandardCharsets.UTF_8)));
+      JettyLogger test = new JettyLogger(new JettyLoggerFactory(config), "org.eclipse.jetty.test", appender);
+      test.setLevel(JettyLevel.INFO);
+      test.warn("request failed", new IllegalStateException("boom"));
+      test.error("server failed");
+
+      String fileText = file.toString(StandardCharsets.UTF_8);
+      String consoleText = console.toString(StandardCharsets.UTF_8);
+      assertFalse(fileText.contains("\u001B["), fileText);
+      // Each line, stack trace included, styled on its own
+      for (String line : consoleText.split("\\R")) {
+        if (line.isEmpty()) continue;
+        assertTrue(line.endsWith("\u001B[0m"), line);
+        if (line.contains("request failed") || line.contains("\tat ")) assertTrue(line.startsWith("\u001B[33m"), line);
+        if (line.contains("server failed")) assertTrue(line.startsWith("\u001B[31m"), line);
+      }
+      assertTrue(consoleText.contains("server failed"), consoleText);
+    } finally {
+      Console.setEnabled(false);
+    }
   }
 
 }

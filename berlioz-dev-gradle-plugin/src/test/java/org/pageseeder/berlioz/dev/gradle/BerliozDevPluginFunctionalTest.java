@@ -8,6 +8,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
@@ -265,6 +267,74 @@ class BerliozDevPluginFunctionalTest {
     assertTrue(!output.contains("--classpath"), output);
     assertTrue(!output.contains("--webinf-lib"), output);
     assertTrue(!output.contains("--token"), output);
+  }
+
+  @ParameterizedTest(name = "Gradle {0}")
+  @MethodSource("gradleVersions")
+  void resolvesConsoleColors(String gradleVersion) throws IOException {
+    Files.createDirectories(projectDir.resolve("src/main/webapp"));
+    Files.writeString(projectDir.resolve("settings.gradle.kts"), "rootProject.name = \"sample\"\n");
+    // Nested, as in JavaExec, so that the arguments are computed when the task runs
+    String printArgs = String.join("\n",
+        "abstract class PrintArgs : DefaultTask() {",
+        "  @get:Nested abstract val argumentProviders: ListProperty<CommandLineArgumentProvider>",
+        "  @TaskAction fun print() { println(\"ARGS=\" + argumentProviders.get().flatMap { it.asArguments() }) }",
+        "}",
+        "tasks.register<PrintArgs>(\"printArgs\") {",
+        "  argumentProviders.addAll(tasks.named<JavaExec>(\"appRun\").map { it.jvmArgumentProviders + it.argumentProviders })",
+        "}",
+        "");
+    Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",
+        "plugins { id(\"org.pageseeder.berlioz-dev\") }",
+        "berliozDev { jvmArgs.add(\"-Dberlioz.color=never\") }",
+        printArgs));
+    Map<String, String> env = environment(null);
+
+    String output = colorRun(gradleVersion, env, "--console=plain");
+    assertTrue(output.contains("--color=never"), output);
+    assertTrue(output.contains("-Dberlioz.color=never, -Dberlioz.color=never"), output);
+    assertTrue(output.contains("Configuration cache entry stored"), output);
+    // A different console with the same configuration cache entry
+    output = colorRun(gradleVersion, env, "--console=rich");
+    assertTrue(output.contains("Configuration cache entry reused"), output);
+    assertTrue(output.contains("--color=always"), output);
+    // The app's JVM arguments come last, so they can override it
+    assertTrue(output.contains("-Dberlioz.color=always, -Dberlioz.color=never"), output);
+    output = colorRun(gradleVersion, environment("1"), "--console=rich");
+    assertTrue(output.contains("--color=never"), output);
+    // An empty NO_COLOR does not count
+    output = colorRun(gradleVersion, environment(""), "--console=rich");
+    assertTrue(output.contains("--color=always"), output);
+
+    Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",
+        "plugins { id(\"org.pageseeder.berlioz-dev\") }",
+        "berliozDev { color.set(\"Always\") }",
+        printArgs));
+    output = colorRun(gradleVersion, environment("1"), "--console=plain");
+    assertTrue(output.contains("--color=always"), output);
+    assertTrue(output.contains("-Dberlioz.color=always"), output);
+
+    Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",
+        "plugins { id(\"org.pageseeder.berlioz-dev\") }",
+        "berliozDev { color.set(\"sometimes\") }",
+        printArgs));
+    String failure = runner(gradleVersion, "printArgs").withEnvironment(env).buildAndFail().getOutput();
+    assertTrue(failure.contains("Unsupported value 'sometimes' for berliozDev.color: expected auto, always, never"), failure);
+  }
+
+  /** Runs {@code printArgs} with the configuration cache and returns its output without escape codes. */
+  private String colorRun(String gradleVersion, Map<String, String> env, String console) {
+    return runner(gradleVersion, "printArgs", "--configuration-cache", console).withEnvironment(env).build()
+        .getOutput().replaceAll("\u001B\\[[0-9;]*[A-Za-z]", "");
+  }
+
+  /** The environment of the tests, with a terminal that supports colors and the given {@code NO_COLOR}. */
+  private static Map<String, String> environment(String noColor) {
+    Map<String, String> env = new HashMap<>(System.getenv());
+    env.put("TERM", "xterm-256color");
+    env.remove("NO_COLOR");
+    if (noColor != null) env.put("NO_COLOR", noColor);
+    return env;
   }
 
   private BuildResult run(String gradleVersion, String... arguments) {

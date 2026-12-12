@@ -24,6 +24,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   404) or to the default servlet (which serves the source of such a file). These settings come from
   the web application, so they are the same in production; the user guide shows how to set them.
 
+- Colors in the console: the launcher prints the "started" block in green with the URLs in bold,
+  details in gray, warnings (its own and Jetty's) in yellow and errors in red, so that they stand
+  out in a terminal and in IntelliJ, where they no longer all look like stderr's red. Warnings and
+  errors stay on standard error; the Jetty log file stays plain. `berliozDev.color` (`auto` by
+  default, `always` or `never`) decides: `auto` turns colors off when `NO_COLOR` is set and not
+  empty, when `TERM` is `dumb` or with `--console=plain`, and on otherwise. The decision is passed
+  to the launcher as `--color=always|never` and to the web application as the `-Dberlioz.color`
+  system property, which Berlioz and the app's logging configuration (e.g. a `logback-local.xml`
+  pattern, see the user guide) can read.
+
 ### Fixed
 
 - `tokens.put(...)` and `filteredFiles.add(...)` dropped the defaults (`APP_VERSION`, `APP_DATE`,

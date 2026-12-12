@@ -23,6 +23,9 @@ This plugin runs such an app locally, with a small launcher built for Berlioz ap
   the app's Dockerfile.
 - HTTPS (with a self-signed certificate), `.env` files and required environment variables are
   built in, and sessions can be kept across restarts (`persistentSessions`).
+- The console output is colored (the "started" block, warnings, errors) unless Gradle's console is
+  plain or `NO_COLOR` is set (`color`); the app's logging and Berlioz can follow with the
+  `berlioz.color` system property.
 
 ## Goal and design principles
 

@@ -15,6 +15,7 @@ import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFile;
 import org.gradle.api.tasks.Internal;
+import org.gradle.api.tasks.Nested;
 import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
@@ -115,6 +116,10 @@ public abstract class DevServerArguments implements CommandLineArgumentProvider 
   @Internal
   public abstract DirectoryProperty getSessionStore();
 
+  /** {@return whether the launcher colors its console output ({@code --color})} */
+  @Nested
+  public abstract Property<ConsoleColor> getColor();
+
   /**
    * {@return the {@code --name=value} options of the launcher}
    */
@@ -164,6 +169,7 @@ public abstract class DevServerArguments implements CommandLineArgumentProvider 
     if (getPersistentSessions().get()) {
       args.add("--sessions=" + getSessionStore().get().getAsFile().getAbsolutePath());
     }
+    args.add("--color=" + getColor().get().resolve());
     return args;
   }
 

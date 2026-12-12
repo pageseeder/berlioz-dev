@@ -155,6 +155,23 @@ public abstract class BerliozDevExtension {
   public abstract Property<Boolean> getPersistentSessions();
 
   /**
+   * Whether the run tasks color their console output: {@code auto} (default), {@code always} or
+   * {@code never}, case-insensitive. The server's output is a pipe to Gradle, so the server cannot
+   * tell whether a person is watching: the plugin decides and passes it on as the launcher's
+   * {@code --color} option and the {@code -Dberlioz.color} system property, which Berlioz and the
+   * app's logging configuration can read.
+   *
+   * <p>{@code auto} is {@code never} when the {@code NO_COLOR} environment variable is set and not
+   * empty, when {@code TERM} is {@code dumb} or when Gradle's console is plain ({@code --console=plain}),
+   * otherwise {@code always}: Gradle cannot tell whether its client is attached to a terminal, so
+   * use one of these, or {@code never}, when the output goes to a file or to CI. {@code always} and
+   * {@code never} override all of them.
+   *
+   * @return the color setting
+   */
+  public abstract Property<String> getColor();
+
+  /**
    * The Dockerfile the {@code jettyConfig} task compares the local Jetty configuration with: its
    * {@code start.jar} options ({@code --add-modules} and {@code jetty.*} properties) and the version
    * of its {@code jetty} base image (default: {@code Dockerfile} in the project directory).
