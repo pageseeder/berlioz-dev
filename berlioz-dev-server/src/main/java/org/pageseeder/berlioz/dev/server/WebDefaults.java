@@ -36,7 +36,7 @@ final class WebDefaults {
   }
 
   /**
-   * @return the warning to print, or {@code null} if the settings are the recommended ones
+   * @return the warning to print (without the {@code [WARNING]} prefix of {@link Console#warn(String)}), or {@code null} if the settings are the recommended ones
    */
   static String check(WebAppContext context) {
     List<String> issues = new ArrayList<>();
@@ -44,7 +44,7 @@ final class WebDefaults {
     checkDefaultServlet(context, handler, issues);
     checkJspMappings(handler, issues);
     if (issues.isEmpty()) return null;
-    StringBuilder warning = new StringBuilder("[WARNING] The web application keeps Jetty's defaults"
+    StringBuilder warning = new StringBuilder("The web application keeps Jetty's defaults"
         + " (webdefault-ee8.xml) where Berlioz recommends otherwise; set them in WEB-INF/web.xml or use"
         + " Berlioz Kickstart, so production behaves the same:");
     for (String issue : issues) warning.append("\n  - ").append(issue);

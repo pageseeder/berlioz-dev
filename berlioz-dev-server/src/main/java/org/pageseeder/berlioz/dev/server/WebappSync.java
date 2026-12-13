@@ -80,7 +80,7 @@ final class WebappSync {
           Thread.currentThread().interrupt();
         } catch (IOException | UncheckedIOException ex) {
           // Typically a file being saved while scanning: retry on the next poll
-          Console.printError(Console.warning("[berlioz-dev] Unable to sync web application: " + ex.getMessage()));
+          Console.warn("Unable to sync web application: " + ex.getMessage());
         }
       }
     }, "berlioz-dev-webapp-sync");

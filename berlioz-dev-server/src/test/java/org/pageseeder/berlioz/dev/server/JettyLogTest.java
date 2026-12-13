@@ -81,4 +81,31 @@ class JettyLogTest {
     }
   }
 
+  @Test
+  void colorsWarningsAndErrorsOnConsoleWithoutFile() {
+    ByteArrayOutputStream console = new ByteArrayOutputStream();
+    Console.setEnabled(true);
+    try (PrintStream out = new PrintStream(console, true, StandardCharsets.UTF_8);
+         JettyLog.ConsoleStream stream = new JettyLog.ConsoleStream(out)) {
+      JettyLoggerConfiguration config = new JettyLoggerConfiguration();
+      StdErrAppender appender = new StdErrAppender(config, stream);
+      JettyLogger test = new JettyLogger(new JettyLoggerFactory(config), "org.eclipse.jetty.test", appender);
+      test.setLevel(JettyLevel.INFO);
+      test.info("started");
+      test.warn("request failed", new IllegalStateException("boom"));
+      test.error("server failed");
+
+      String consoleText = console.toString(StandardCharsets.UTF_8);
+      for (String line : consoleText.split("\\R")) {
+        if (line.contains("started")) assertFalse(line.contains("\u001B["), line);
+        if (line.contains("request failed") || line.contains("\tat ")) assertTrue(line.startsWith("\u001B[33m"), line);
+        if (line.contains("server failed")) assertTrue(line.startsWith("\u001B[31m"), line);
+      }
+      assertTrue(consoleText.contains("started"), consoleText);
+      assertTrue(consoleText.contains("server failed"), consoleText);
+    } finally {
+      Console.setEnabled(false);
+    }
+  }
+
 }

@@ -54,10 +54,11 @@ final class LingeringThreads {
   /**
    * Describes the threads for the console, flagging those started by the web application and
    * showing where each one is, ignoring JDK frames when possible. It only informs: whether to wait
-   * for the threads or to stop the task is left to the developer.
+   * for the threads or to stop the task is left to the developer. The text is a warning, without
+   * the {@code [WARNING]} prefix of {@link Console#warn(String)}.
    */
   static String describe(List<Thread> threads, ClassLoader webapp) {
-    StringBuilder message = new StringBuilder("[WARNING] Non-daemon thread(s) still running after the Berlioz dev server stopped,"
+    StringBuilder message = new StringBuilder("Non-daemon thread(s) still running after the Berlioz dev server stopped,"
         + " which keep the JVM, and so the Gradle task, running:\n");
     Map<Thread, StackTraceElement[]> traces = Thread.getAllStackTraces();
     boolean idleExecutor = false;

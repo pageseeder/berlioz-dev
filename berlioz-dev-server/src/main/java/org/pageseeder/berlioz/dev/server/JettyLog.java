@@ -19,7 +19,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Redirects the logs of Jetty (jetty-slf4j-impl, which writes to standard error) to a file, so
  * that they are not mixed with the output of the web application; warnings and errors, with
- * their stack traces, are still printed on standard error.
+ * their stack traces, are still printed on standard error. Without a file, they stay on standard
+ * error, warnings and errors colored like the launcher's.
  *
  * <p>Only the server's own logging is affected: a web application with its own SLF4J binding in
  * WEB-INF/lib (e.g. Logback) keeps logging to the console.
@@ -42,21 +43,38 @@ final class JettyLog {
    * jetty-slf4j-impl, e.g. another SLF4J binding is on the launcher classpath).
    */
   static boolean redirectTo(Path file, PrintStream console) throws IOException {
-    ILoggerFactory factory;
-    try {
-      factory = LoggerFactory.getILoggerFactory();
-    } catch (LinkageError ex) {
-      return false;
-    }
-    if (!(factory instanceof JettyLoggerFactory jetty)) return false;
-    // All Jetty loggers share the appender of the root logger
-    if (!(jetty.getJettyLogger(Logger.ROOT_LOGGER_NAME).getAppender() instanceof StdErrAppender appender)) {
-      return false;
-    }
+    StdErrAppender appender = appender();
+    if (appender == null) return false;
     Path parent = file.getParent();
     if (parent != null) Files.createDirectories(parent);
     appender.setStream(new TeeStream(new FileOutputStream(file.toFile()), console));
     return true;
+  }
+
+  /**
+   * Keeps the Jetty logs on the given console, all of them, with warnings and errors colored as
+   * when they are copied from the file (used when there is no log file); returns whether it could
+   * be done (see {@link #redirectTo(Path, PrintStream)}).
+   */
+  static boolean colorOn(PrintStream console) {
+    StdErrAppender appender = appender();
+    if (appender == null) return false;
+    appender.setStream(new ConsoleStream(console));
+    return true;
+  }
+
+  /** The appender shared by all Jetty loggers, or {@code null} if Jetty does not use jetty-slf4j-impl. */
+  private static StdErrAppender appender() {
+    ILoggerFactory factory;
+    try {
+      factory = LoggerFactory.getILoggerFactory();
+    } catch (LinkageError ex) {
+      return null;
+    }
+    if (!(factory instanceof JettyLoggerFactory jetty)) return null;
+    // All Jetty loggers share the appender of the root logger
+    return jetty.getJettyLogger(Logger.ROOT_LOGGER_NAME).getAppender() instanceof StdErrAppender appender
+        ? appender : null;
   }
 
   /**
@@ -90,10 +108,14 @@ final class JettyLog {
 
   /**
    * The entry as printed on the console: warnings in {@link Console#warning(String) yellow},
-   * errors in {@link Console#error(String) red}, stack trace included, when colors are on.
+   * errors in {@link Console#error(String) red}, stack trace included, when colors are on; other
+   * entries unchanged.
    */
   static String forConsole(String entry) {
-    return "ERROR".equals(level(entry)) ? Console.error(entry) : Console.warning(entry);
+    String level = level(entry);
+    if ("ERROR".equals(level)) return Console.error(entry);
+    if (level != null && level.startsWith("WARN")) return Console.warning(entry);
+    return entry;
   }
 
   /**
@@ -122,6 +144,33 @@ final class JettyLog {
     public void println(String x) {
       super.println(x);
       if (x != null && isWarningOrError(x)) console.println(forConsole(x));
+    }
+
+  }
+
+  /**
+   * Prints every entry on the console, warnings and errors colored (see {@link #forConsole(String)}).
+   *
+   * <p>As for {@link TeeStream}, only {@code println(Object)} and {@code println(String)} are
+   * styled; anything written otherwise goes to the console unchanged.
+   */
+  static final class ConsoleStream extends PrintStream {
+
+    private final PrintStream console;
+
+    ConsoleStream(PrintStream console) {
+      super(console, true, StandardCharsets.UTF_8);
+      this.console = console;
+    }
+
+    @Override
+    public void println(Object x) {
+      println(String.valueOf(x));
+    }
+
+    @Override
+    public void println(String x) {
+      console.println(x == null ? null : forConsole(x));
     }
 
   }

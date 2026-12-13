@@ -4,6 +4,8 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.net.BindException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -19,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 
 import org.eclipse.jetty.ee8.webapp.ClassMatcher;
 import org.eclipse.jetty.ee8.webapp.WebAppContext;
@@ -173,19 +176,29 @@ public final class DevServer {
   }
 
   /**
-   * Starts the server and waits for ENTER, or the end of the standard input, to stop it.
+   * Starts the server and waits for ENTER, or the end of the standard input, to stop it; if it
+   * cannot be started, reports why and exits with status 1.
    *
    * @param args the {@code --name=value} options described in the class documentation
-   * @throws Exception if the server cannot be started or stopped
+   * @throws InterruptedException if interrupted while waiting for the server to stop
    */
-  public static void main(String[] args) throws Exception {
-    Options options = Options.parse(args);
-    // Before any output
-    Console.setEnabled(parseColor(options.get("color")));
-    new DevServer(options).run();
+  public static void main(String[] args) throws InterruptedException {
+    DevServer devServer = null;
+    try {
+      Options options = Options.parse(args);
+      // Before any output
+      Console.setEnabled(parseColor(options.get("color")));
+      devServer = new DevServer(options);
+      devServer.startUp();
+    } catch (Exception ex) {
+      exitOnStartupFailure(ex, devServer);
+      return;
+    }
+    devServer.serve();
   }
 
-  private void run() throws Exception {
+  /** Configures and starts the server. */
+  private void startUp() throws Exception {
     // Before any Jetty class logs anything
     redirectJettyLog();
     resolveWebapp();
@@ -196,13 +209,16 @@ public final class DevServer {
     }
     configureServer();
     configureContext();
-    start();
-    serve();
+    server.start();
   }
 
   private void redirectJettyLog() throws IOException {
     String option = options.value("jetty-log");
-    if (option == null) return;
+    if (option == null) {
+      // Jetty's warnings and errors are colored on the console anyway (silently left as is if not possible)
+      if (Console.isEnabled()) JettyLog.colorOn(Console.stderr());
+      return;
+    }
     Path file = Path.of(option).toAbsolutePath();
     if (JettyLog.redirectTo(file, Console.stderr())) {
       jettyLog = file;
@@ -375,27 +391,49 @@ public final class DevServer {
   }
 
   /**
-   * Starts the server or, when a port is taken, reports which process holds it and exits.
+   * Reports why the server could not be started, which process holds the port when it is taken,
+   * then stops what was started and exits with status 1.
+   *
+   * @param devServer the server being started, or {@code null} if the options could not be read
    */
-  private void start() throws Exception {
-    try {
-      server.start();
-    } catch (Exception ex) {
-      BindException bind = findBindException(ex);
-      if (bind == null) throw ex;
-      stopQuietly(server);
-      StringBuilder message = new StringBuilder("\n")
-          .append(Console.error("[WARNING] Unable to start the Berlioz dev server: " + bind.getMessage())).append('\n');
+  private static void exitOnStartupFailure(Exception ex, DevServer devServer) {
+    if (devServer != null && devServer.server != null) stopQuietly(devServer.server);
+    Map<Integer, String> ports = devServer != null ? devServer.ports : Map.of();
+    Console.printError(startupFailure(ex, ports, Ports::owners));
+    System.exit(1);
+  }
+
+  /**
+   * {@return the report of a startup failure} An {@code [ERROR]} line in red, followed by the
+   * processes holding the ports when one is taken, or the stack trace in gray for an unexpected
+   * failure (an invalid option is reported by its message alone).
+   */
+  static String startupFailure(Exception ex, Map<Integer, String> ports, Function<Integer, List<String>> owners) {
+    StringBuilder message = new StringBuilder("\n");
+    BindException bind = findBindException(ex);
+    String reason;
+    if (bind != null) {
+      reason = bind.getMessage();
+    } else if (ex instanceof IllegalArgumentException && ex.getMessage() != null) {
+      reason = ex.getMessage();
+    } else {
+      reason = ex.toString();
+    }
+    message.append(Console.error("[ERROR] Unable to start the Berlioz dev server: " + reason)).append('\n');
+    if (bind != null) {
       for (Map.Entry<Integer, String> port : ports.entrySet()) {
-        List<String> owners = Ports.owners(port.getKey());
-        if (!owners.isEmpty()) {
+        List<String> holders = owners.apply(port.getKey());
+        if (!holders.isEmpty()) {
           message.append("  ").append(port.getKey()).append(" (").append(port.getValue()).append(") is held by ")
-              .append(String.join(", ", owners)).append('\n');
+              .append(String.join(", ", holders)).append('\n');
         }
       }
-      Console.printError(message.toString());
-      System.exit(1);
+    } else if (!(ex instanceof IllegalArgumentException)) {
+      StringWriter trace = new StringWriter();
+      ex.printStackTrace(new PrintWriter(trace));
+      message.append(Console.detail(trace.toString().stripTrailing())).append('\n');
     }
+    return message.toString();
   }
 
   /**
@@ -413,7 +451,7 @@ public final class DevServer {
     if (sync != null) sync.watch();
 
     String webDefaults = WebDefaults.check(context);
-    if (webDefaults != null) Console.printError(Console.warning(webDefaults));
+    if (webDefaults != null) Console.warn(webDefaults);
     Console.print(readyMessage());
 
     Thread console = startConsoleListener(server, ports, stopped);
@@ -456,7 +494,7 @@ public final class DevServer {
   private static void reportLingeringThreads(ClassLoader webappLoader) throws InterruptedException {
     List<Thread> lingering = LingeringThreads.find(LINGERING_THREADS_GRACE);
     if (lingering.isEmpty()) return;
-    Console.printError(Console.warning(LingeringThreads.describe(lingering, webappLoader)));
+    Console.warn(LingeringThreads.describe(lingering, webappLoader));
   }
 
   /**
