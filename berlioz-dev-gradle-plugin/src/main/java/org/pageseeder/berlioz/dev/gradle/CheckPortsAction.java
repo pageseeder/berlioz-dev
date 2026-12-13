@@ -57,17 +57,23 @@ final class CheckPortsAction implements Action<Task> {
 
     if (this.when == When.BEFORE_START) {
       if (busy.isEmpty()) return;
-      logger.warn("\n[WARNING] Unable to start the Berlioz dev server: port(s) already in use:{}\n"
-          + "Stop the process(es) holding them, or use other ports.\n", message);
+      logger.warn("""
+
+          [WARNING] Unable to start the Berlioz dev server: port(s) already in use:{}
+          Stop the process(es) holding them, or use other ports.
+          """, message);
       throw new GradleException("Port(s) already in use: " + String.join(", ", busy));
     }
 
     if (busy.isEmpty()) {
       logger.lifecycle("Berlioz dev server stopped; port(s) {} released.", ports.values());
     } else {
-      logger.warn("\n[WARNING] The Berlioz dev server stopped but port(s) are still in use:{}\n"
-          + "Another process may have taken them, or the server may still be running: stop it before the next run "
-          + "(e.g. kill <pid>).\n", message);
+      logger.warn("""
+
+          [WARNING] The Berlioz dev server stopped but port(s) are still in use:{}
+          Another process may have taken them, or the server may still be running: stop it before the next run \
+          (e.g. kill <pid>).
+          """, message);
     }
   }
 
