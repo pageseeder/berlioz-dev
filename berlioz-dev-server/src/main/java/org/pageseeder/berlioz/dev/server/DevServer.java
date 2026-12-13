@@ -208,7 +208,7 @@ public final class DevServer {
     resolveAddresses();
     modules = options.all("module");
     for (String module : modules) {
-      if (!KNOWN_MODULES.contains(module)) throw new IllegalArgumentException("Unsupported Jetty module: " + module);
+      if (!KNOWN_MODULES.contains(module)) throw new InvalidOptionException("Unsupported Jetty module: " + module);
     }
     configureServer();
     configureContext();
@@ -238,9 +238,9 @@ public final class DevServer {
     if (warOption != null) {
       war = Path.of(warOption).toAbsolutePath();
       if (options.contains(OPTION_WEBAPP)) {
-        throw new IllegalArgumentException("Options war and webapp are mutually exclusive");
+        throw new InvalidOptionException("Options war and webapp are mutually exclusive");
       }
-      if (!Files.isRegularFile(war)) throw new IllegalArgumentException("WAR file not found: " + war);
+      if (!Files.isRegularFile(war)) throw new InvalidOptionException("WAR file not found: " + war);
       return;
     }
     webapp = Path.of(options.required(OPTION_WEBAPP)).toAbsolutePath();
@@ -248,26 +248,23 @@ public final class DevServer {
     if (sourceOption != null) {
       Path source = Path.of(sourceOption).toAbsolutePath();
       if (!Files.isDirectory(source)) {
-        throw new IllegalArgumentException("Web application source directory not found: " + source);
+        throw new InvalidOptionException("Web application source directory not found: " + source);
       }
       sync = new WebappSync(source, webapp, toTokens(options.all("token")), options.all("filter"));
       sync.mirror();
     }
     if (!Files.isDirectory(webapp)) {
-      throw new IllegalArgumentException("Web application directory not found: " + webapp);
+      throw new InvalidOptionException("Web application directory not found: " + webapp);
     }
   }
 
   private void resolveAddresses() {
     String hostnameOption = options.value("hostname");
     hostname = hostnameOption == null ? LOCALHOST : hostnameOption.trim();
-    httpPort = Integer.parseInt(options.getOrDefault("http-port", "8080"));
+    httpPort = options.port("http-port", 8080);
     ports.put(httpPort, "HTTP");
-    String httpsPortOption = options.value("https-port");
-    if (httpsPortOption != null) {
-      httpsPort = Integer.valueOf(httpsPortOption);
-      ports.put(httpsPort, "HTTPS");
-    }
+    httpsPort = options.port("https-port", null);
+    if (httpsPort != null) ports.put(httpsPort, "HTTPS");
     contextPath = options.getOrDefault("context-path", "/");
   }
 
@@ -418,7 +415,7 @@ public final class DevServer {
     String reason;
     if (bind != null) {
       reason = bind.getMessage();
-    } else if (ex instanceof IllegalArgumentException && ex.getMessage() != null) {
+    } else if (ex instanceof InvalidOptionException) {
       reason = ex.getMessage();
     } else {
       reason = ex.toString();
@@ -432,7 +429,7 @@ public final class DevServer {
               .append(String.join(", ", holders)).append('\n');
         }
       }
-    } else if (!(ex instanceof IllegalArgumentException)) {
+    } else if (!(ex instanceof InvalidOptionException)) {
       StringWriter trace = new StringWriter();
       ex.printStackTrace(new PrintWriter(trace));
       message.append(Console.detail(trace.toString().stripTrailing())).append('\n');
@@ -638,14 +635,14 @@ public final class DevServer {
   static boolean parseColor(String value) {
     if (value == null || value.equals("never")) return false;
     if (value.equals("always")) return true;
-    throw new IllegalArgumentException("Expected --color=always or --color=never but got: --color=" + value);
+    throw new InvalidOptionException("Expected --color=always or --color=never but got: --color=" + value);
   }
 
   private static Map<String, String> toTokens(List<String> pairs) {
     Map<String, String> tokens = new LinkedHashMap<>();
     for (String pair : pairs) {
       int eq = pair.indexOf('=');
-      if (eq <= 0) throw new IllegalArgumentException("Expected --token=NAME=value but got: --token=" + pair);
+      if (eq <= 0) throw new InvalidOptionException("Expected --token=NAME=value but got: --token=" + pair);
       tokens.put(pair.substring(0, eq), pair.substring(eq + 1));
     }
     return tokens;
@@ -668,7 +665,7 @@ public final class DevServer {
       for (String arg : args) {
         int eq = arg.indexOf('=');
         if (!arg.startsWith("--") || eq < 0) {
-          throw new IllegalArgumentException("Expected an argument of the form --name=value but got: " + arg);
+          throw new InvalidOptionException("Expected an argument of the form --name=value but got: " + arg);
         }
         values.computeIfAbsent(arg.substring(2, eq), k -> new ArrayList<>()).add(arg.substring(eq + 1));
       }
@@ -705,8 +702,32 @@ public final class DevServer {
 
     String required(String name) {
       String value = value(name);
-      if (value == null) throw new IllegalArgumentException("Missing required argument --" + name + "=...");
+      if (value == null) throw new InvalidOptionException("Missing required argument --" + name + "=...");
       return value;
+    }
+
+    /** {@return the option's last value as a port number, or the default value when not given or blank} */
+    Integer port(String name, Integer defaultValue) {
+      String value = value(name);
+      if (value == null) return defaultValue;
+      try {
+        return Integer.valueOf(value.trim());
+      } catch (NumberFormatException ex) {
+        throw new InvalidOptionException("Expected a port number but got: --" + name + "=" + value);
+      }
+    }
+  }
+
+  /**
+   * An invalid option of the launcher, reported by its message alone: unlike an
+   * {@link IllegalArgumentException} from Jetty or the web application, its stack trace says nothing.
+   */
+  static final class InvalidOptionException extends IllegalArgumentException {
+
+    private static final long serialVersionUID = 1L;
+
+    InvalidOptionException(String message) {
+      super(message);
     }
   }
 

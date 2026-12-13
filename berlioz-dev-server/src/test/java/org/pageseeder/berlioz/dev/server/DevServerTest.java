@@ -30,11 +30,20 @@ class DevServerTest {
 
   @Test
   void reportsInvalidOptionByItsMessage() {
-    String report = DevServer.startupFailure(new IllegalArgumentException("WAR file not found: /x.war"), Map.of(),
+    String report = DevServer.startupFailure(new DevServer.InvalidOptionException("WAR file not found: /x.war"), Map.of(),
         port -> List.of());
     assertTrue(report.contains("[ERROR] Unable to start the Berlioz dev server: WAR file not found: /x.war\n"), report);
     assertFalse(report.contains("\tat "), report);
     assertFalse(report.contains("\u001B["), report);
+  }
+
+  @Test
+  void reportsIllegalArgumentFromJettyWithStackTrace() {
+    // Not an option of the launcher: e.g. thrown by Jetty or a listener of the web application
+    String report = DevServer.startupFailure(new IllegalArgumentException("Bad context path"), Map.of(),
+        port -> List.of());
+    assertTrue(report.contains("[ERROR] Unable to start the Berlioz dev server: java.lang.IllegalArgumentException: Bad context path"), report);
+    assertTrue(report.contains("\tat "), report);
   }
 
   @Test
