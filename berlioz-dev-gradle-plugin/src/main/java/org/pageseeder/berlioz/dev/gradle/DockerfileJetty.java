@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -60,7 +61,7 @@ record DockerfileJetty(String jettyVersion, boolean hasStartCommand, Set<String>
 
     void instruction(String instruction) {
       int space = instruction.indexOf(' ');
-      String keyword = (space < 0 ? instruction : instruction.substring(0, space)).toUpperCase();
+      String keyword = (space < 0 ? instruction : instruction.substring(0, space)).toUpperCase(Locale.ROOT);
       String rest = space < 0 ? "" : instruction.substring(space + 1).trim();
       switch (keyword) {
         case "FROM" -> from(words(rest, variables));

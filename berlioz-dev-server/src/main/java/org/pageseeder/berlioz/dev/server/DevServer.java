@@ -19,6 +19,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntFunction;
@@ -578,7 +579,7 @@ public final class DevServer {
     }
     Path parent = keystore.getParent();
     if (parent != null) Files.createDirectories(parent);
-    String exe = System.getProperty("os.name").toLowerCase().contains("windows") ? "keytool.exe" : "keytool";
+    String exe = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("windows") ? "keytool.exe" : "keytool";
     Path keytool = Path.of(System.getProperty("java.home"), "bin", exe);
     String san = "dns:" + LOCALHOST + (LOCALHOST.equalsIgnoreCase(hostname) ? "" : ",dns:" + hostname);
     List<String> command = List.of(keytool.toString(), "-genkeypair",

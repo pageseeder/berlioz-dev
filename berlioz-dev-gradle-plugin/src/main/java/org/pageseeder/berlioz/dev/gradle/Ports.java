@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -60,7 +61,7 @@ final class Ports {
    */
   static List<String> owners(int port) {
     List<String> owners = new ArrayList<>();
-    if (System.getProperty("os.name", "").toLowerCase().contains("windows")) return owners;
+    if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("windows")) return owners;
     String lsof = lsof();
     if (lsof == null) return owners;
     try {
