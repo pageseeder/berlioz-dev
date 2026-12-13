@@ -32,7 +32,12 @@ import org.gradle.process.CommandLineArgumentProvider;
  */
 public abstract class DevServerArguments implements CommandLineArgumentProvider {
 
-  /** Creates the arguments; Gradle instantiates them and the plugin sets their values. */
+  /**
+   * Creates the arguments; Gradle instantiates them and the plugin sets their values.
+   *
+   * <p>Public, not protected: Gradle's instantiator only uses public constructors.
+   */
+  @SuppressWarnings("java:S5993")
   public DevServerArguments() {
   }
 
@@ -166,7 +171,7 @@ public abstract class DevServerArguments implements CommandLineArgumentProvider 
         args.add("--session-store=" + getSessionStore().get().getAsFile().getAbsolutePath());
       }
     }
-    if (getPersistentSessions().get()) {
+    if (Boolean.TRUE.equals(getPersistentSessions().get())) {
       args.add("--sessions=" + getSessionStore().get().getAsFile().getAbsolutePath());
     }
     args.add("--color=" + getColor().get().resolve());
