@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jetty.ee8.webapp.ClassMatcher;
 import org.eclipse.jetty.ee8.webapp.WebAppContext;
+import org.eclipse.jetty.server.ConnectionFactory;
 import org.eclipse.jetty.server.CustomRequestLog;
 import org.eclipse.jetty.server.ForwardedRequestCustomizer;
 import org.eclipse.jetty.server.HttpConfiguration;
@@ -99,9 +100,17 @@ import org.eclipse.jetty.util.ssl.SslContextFactory;
  */
 public final class DevServer {
 
+  /** The password of the self-signed keystore created for local development (and created again when missing). */
+  @SuppressWarnings("java:S2068")
   private static final String DEFAULT_KEYSTORE_PASSWORD = "berlioz-dev";
 
   private static final String KEY_ALIAS = "berlioz-dev";
+
+  private static final String KEYSTORE_TYPE = "PKCS12";
+
+  private static final String LOCALHOST = "localhost";
+
+  private static final String OPTION_WEBAPP = "webapp";
 
   /**
    * How long to wait, once the server has stopped, before reporting non-daemon threads still
@@ -113,7 +122,42 @@ public final class DevServer {
   private static final List<String> KNOWN_MODULES = List.of("ee8-annotations", "forwarded", "requestlog",
       "session-store-file");
 
-  private DevServer() {
+  private final Options options;
+
+  /** The HTTP and HTTPS ports, with their names, checked when the server stops. */
+  private final Map<Integer, String> ports = new LinkedHashMap<>();
+
+  private String hostname;
+
+  private int httpPort;
+
+  private Integer httpsPort;
+
+  private String contextPath;
+
+  private List<String> modules;
+
+  private Path war;
+
+  private Path webapp;
+
+  private WebappSync sync;
+
+  private WebInfLib webInfLib;
+
+  private Path jettyLog;
+
+  private Path requestLog;
+
+  private Path sessionStore;
+
+  // Created once the Jetty logs are redirected, as Jetty classes may log as soon as they are loaded
+  private Server server;
+
+  private WebAppContext context;
+
+  private DevServer(Options options) {
+    this.options = options;
   }
 
   private static boolean isPresent(String className) {
@@ -132,57 +176,81 @@ public final class DevServer {
    * @throws Exception if the server cannot be started or stopped
    */
   public static void main(String[] args) throws Exception {
-    Map<String, List<String>> multiOptions = parse(args);
-    Map<String, String> options = new HashMap<>();
-    multiOptions.forEach((name, values) -> options.put(name, values.get(values.size() - 1)));
+    Options options = Options.parse(args);
     // Before any output
     Console.setEnabled(parseColor(options.get("color")));
-    Path jettyLog = null;
-    String jettyLogOption = options.get("jetty-log");
-    if (jettyLogOption != null && !jettyLogOption.isBlank()) {
-      // Before any Jetty class logs anything
-      Path file = Path.of(jettyLogOption).toAbsolutePath();
-      if (JettyLog.redirectTo(file, System.err)) {
-        jettyLog = file;
-      } else {
-        Console.warn("Unable to redirect the Jetty logs to " + file + ": Jetty is not using jetty-slf4j-impl");
-      }
-    }
-    String warOption = options.get("war");
-    Path war = warOption == null || warOption.isBlank() ? null : Path.of(warOption).toAbsolutePath();
-    if (war != null && options.containsKey("webapp")) {
-      throw new IllegalArgumentException("Options war and webapp are mutually exclusive");
-    }
-    if (war != null && !Files.isRegularFile(war)) {
-      throw new IllegalArgumentException("WAR file not found: " + war);
-    }
-    Path webapp = war == null ? Path.of(required(options, "webapp")).toAbsolutePath() : null;
+    new DevServer(options).run();
+  }
 
-    WebappSync sync = null;
-    String sourceOption = options.get("webapp-source");
-    if (webapp != null && sourceOption != null && !sourceOption.isBlank()) {
+  private void run() throws Exception {
+    // Before any Jetty class logs anything
+    redirectJettyLog();
+    resolveWebapp();
+    resolveAddresses();
+    modules = options.all("module");
+    for (String module : modules) {
+      if (!KNOWN_MODULES.contains(module)) throw new IllegalArgumentException("Unsupported Jetty module: " + module);
+    }
+    configureServer();
+    configureContext();
+    start();
+    serve();
+  }
+
+  private void redirectJettyLog() throws IOException {
+    String option = options.value("jetty-log");
+    if (option == null) return;
+    Path file = Path.of(option).toAbsolutePath();
+    if (JettyLog.redirectTo(file, Console.stderr())) {
+      jettyLog = file;
+    } else {
+      Console.warn("Unable to redirect the Jetty logs to " + file + ": Jetty is not using jetty-slf4j-impl");
+    }
+  }
+
+  /**
+   * Checks the WAR file, or the web application directory, mirroring its source when there is one.
+   */
+  private void resolveWebapp() throws IOException {
+    String warOption = options.value("war");
+    if (warOption != null) {
+      war = Path.of(warOption).toAbsolutePath();
+      if (options.contains(OPTION_WEBAPP)) {
+        throw new IllegalArgumentException("Options war and webapp are mutually exclusive");
+      }
+      if (!Files.isRegularFile(war)) throw new IllegalArgumentException("WAR file not found: " + war);
+      return;
+    }
+    webapp = Path.of(options.required(OPTION_WEBAPP)).toAbsolutePath();
+    String sourceOption = options.value("webapp-source");
+    if (sourceOption != null) {
       Path source = Path.of(sourceOption).toAbsolutePath();
       if (!Files.isDirectory(source)) {
         throw new IllegalArgumentException("Web application source directory not found: " + source);
       }
-      sync = new WebappSync(source, webapp, toTokens(multiOptions.getOrDefault("token", List.of())),
-          multiOptions.getOrDefault("filter", List.of()));
+      sync = new WebappSync(source, webapp, toTokens(options.all("token")), options.all("filter"));
       sync.mirror();
     }
-    if (webapp != null && !Files.isDirectory(webapp)) {
+    if (!Files.isDirectory(webapp)) {
       throw new IllegalArgumentException("Web application directory not found: " + webapp);
     }
-    String hostname = options.getOrDefault("hostname", "localhost").trim();
-    if (hostname.isEmpty()) hostname = "localhost";
-    int httpPort = Integer.parseInt(options.getOrDefault("http-port", "8080"));
-    String httpsPortOption = options.get("https-port");
+  }
 
-    List<String> modules = multiOptions.getOrDefault("module", List.of());
-    for (String module : modules) {
-      if (!KNOWN_MODULES.contains(module)) throw new IllegalArgumentException("Unsupported Jetty module: " + module);
+  private void resolveAddresses() {
+    String hostnameOption = options.value("hostname");
+    hostname = hostnameOption == null ? LOCALHOST : hostnameOption.trim();
+    httpPort = Integer.parseInt(options.getOrDefault("http-port", "8080"));
+    ports.put(httpPort, "HTTP");
+    String httpsPortOption = options.value("https-port");
+    if (httpsPortOption != null) {
+      httpsPort = Integer.valueOf(httpsPortOption);
+      ports.put(httpsPort, "HTTPS");
     }
+    contextPath = options.getOrDefault("context-path", "/");
+  }
 
-    Server server = new Server();
+  private void configureServer() throws IOException, InterruptedException {
+    server = new Server();
     // Stopped by our own shutdown hook, so that the ports can be checked once released
     server.setStopAtShutdown(false);
 
@@ -190,108 +258,123 @@ public final class DevServer {
     http.setSendServerVersion(false);
     // Before the HTTPS configuration is copied from it, as Jetty's forwarded module comes before ssl
     if (modules.contains("forwarded")) http.addCustomizer(new ForwardedRequestCustomizer());
-    Path requestLog = null;
-    if (modules.contains("requestlog")) {
-      requestLog = Path.of(required(options, "request-log")).toAbsolutePath();
-      if (requestLog.getParent() != null) Files.createDirectories(requestLog.getParent());
-      RequestLogWriter writer = new RequestLogWriter(requestLog.toString());
-      writer.setAppend(false);
-      server.setRequestLog(new CustomRequestLog(writer, CustomRequestLog.EXTENDED_NCSA_FORMAT));
-    }
-    // Persistent sessions, a local convenience (sessions), or as in production (session-store-file module)
-    String sessionsOption = options.get("sessions");
-    if ((sessionsOption == null || sessionsOption.isBlank()) && modules.contains("session-store-file")) {
-      sessionsOption = required(options, "session-store");
-    }
-    Path sessionStore = null;
-    if (sessionsOption != null && !sessionsOption.isBlank()) {
-      sessionStore = Sessions.store(server, Path.of(sessionsOption));
-    }
+    if (modules.contains("requestlog")) configureRequestLog();
+    configureSessions();
     if (modules.contains("ee8-annotations") && !isPresent("org.eclipse.jetty.ee8.annotations.AnnotationConfiguration")) {
       Console.warn("Jetty module ee8-annotations: jetty-ee8-annotations is not on the classpath");
     }
-    ServerConnector httpConnector = new ServerConnector(server, new HttpConnectionFactory(http));
-    httpConnector.setPort(httpPort);
-    server.addConnector(httpConnector);
+    addConnector(httpPort, new HttpConnectionFactory(http));
+    if (httpsPort != null) addHttpsConnector(http);
+  }
 
-    Integer httpsPort = null;
-    if (httpsPortOption != null && !httpsPortOption.isBlank()) {
-      httpsPort = Integer.parseInt(httpsPortOption);
-      Path keystore = Path.of(required(options, "keystore")).toAbsolutePath();
-      String password = options.getOrDefault("keystore-password", DEFAULT_KEYSTORE_PASSWORD);
-      ensureKeystore(keystore, password, hostname);
+  private void configureRequestLog() throws IOException {
+    requestLog = Path.of(options.required("request-log")).toAbsolutePath();
+    if (requestLog.getParent() != null) Files.createDirectories(requestLog.getParent());
+    RequestLogWriter writer = new RequestLogWriter(requestLog.toString());
+    writer.setAppend(false);
+    server.setRequestLog(new CustomRequestLog(writer, CustomRequestLog.EXTENDED_NCSA_FORMAT));
+  }
 
-      http.setSecureScheme("https");
-      http.setSecurePort(httpsPort);
-      HttpConfiguration https = new HttpConfiguration(http);
-      SecureRequestCustomizer customizer = new SecureRequestCustomizer();
-      // The self-signed certificate is only for the host name: allow others (e.g. a LAN IP)
-      customizer.setSniHostCheck(false);
-      https.addCustomizer(customizer);
+  /**
+   * Persistent sessions, a local convenience ({@code sessions}), or as in production
+   * ({@code session-store-file} module).
+   */
+  private void configureSessions() {
+    String directory = options.value("sessions");
+    if (directory == null && modules.contains("session-store-file")) directory = options.required("session-store");
+    if (directory != null) sessionStore = Sessions.store(server, Path.of(directory));
+  }
 
-      SslContextFactory.Server ssl = new SslContextFactory.Server();
-      ssl.setKeyStorePath(keystore.toString());
-      ssl.setKeyStoreType("PKCS12");
-      ssl.setKeyStorePassword(password);
-      ServerConnector httpsConnector = new ServerConnector(server,
-          new SslConnectionFactory(ssl, "http/1.1"), new HttpConnectionFactory(https));
-      httpsConnector.setPort(httpsPort);
-      server.addConnector(httpsConnector);
-    }
+  private void addHttpsConnector(HttpConfiguration http) throws IOException, InterruptedException {
+    Path keystore = Path.of(options.required("keystore")).toAbsolutePath();
+    String password = options.getOrDefault("keystore-password", DEFAULT_KEYSTORE_PASSWORD);
+    ensureKeystore(keystore, password, hostname);
 
-    String contextPath = options.getOrDefault("context-path", "/");
-    WebAppContext context = new WebAppContext();
+    http.setSecureScheme("https");
+    http.setSecurePort(httpsPort);
+    HttpConfiguration https = new HttpConfiguration(http);
+    SecureRequestCustomizer customizer = new SecureRequestCustomizer();
+    // The self-signed certificate is only for the host name: allow others (e.g. a LAN IP)
+    customizer.setSniHostCheck(false);
+    https.addCustomizer(customizer);
+
+    SslContextFactory.Server ssl = new SslContextFactory.Server();
+    ssl.setKeyStorePath(keystore.toString());
+    ssl.setKeyStoreType(KEYSTORE_TYPE);
+    ssl.setKeyStorePassword(password);
+    addConnector(httpsPort, new SslConnectionFactory(ssl, "http/1.1"), new HttpConnectionFactory(https));
+  }
+
+  private void addConnector(int port, ConnectionFactory... factories) {
+    ServerConnector connector = new ServerConnector(server, factories);
+    connector.setPort(port);
+    server.addConnector(connector);
+  }
+
+  private void configureContext() throws IOException {
+    context = new WebAppContext();
     context.setContextPath(contextPath);
-    String classpath = options.get("classpath");
-    List<String> extraClasspath = classpath == null || classpath.isBlank() ? List.of() : WebInfLib.split(classpath);
-    WebInfLib webInfLib = null;
+    String classpathOption = options.value("classpath");
+    List<String> classpath = classpathOption == null ? List.of() : WebInfLib.split(classpathOption);
     if (war != null) {
       context.setWar(war.toString());
     } else {
-      String webInfLibOption = options.get("webinf-lib");
-      if (webInfLibOption != null && !webInfLibOption.isBlank() && !extraClasspath.isEmpty()) {
-        webInfLib = WebInfLib.create(Path.of(webInfLibOption), extraClasspath, webapp);
-        for (String warning : webInfLib.warnings()) Console.warn(warning);
-        extraClasspath = webInfLib.extraClasspath();
-        ResourceFactory resources = context.getResourceFactory();
-        // The web application first, so that its own files win
-        context.setBaseResource(ResourceFactory.combine(resources.newResource(webapp),
-            resources.newResource(webInfLib.root())));
-      } else {
-        context.setBaseResourceAsPath(webapp);
-      }
+      classpath = configureBaseResource(classpath);
     }
     // The web application uses its own SLF4J binding: hide Jetty's, which it would otherwise find and fail to load
     String jettyLogging = JettyLog.implementationLocation();
     if (jettyLogging != null) context.addServerClassMatcher(new ClassMatcher(jettyLogging));
-    String extra = toExtraClasspath(extraClasspath);
+    String extra = toExtraClasspath(classpath);
     if (!extra.isEmpty()) context.setExtraClasspath(extra);
-    String jarPattern = options.get("webinf-include-jar-pattern");
-    if (jarPattern != null && !jarPattern.isBlank()) {
+    String jarPattern = options.value("webinf-include-jar-pattern");
+    if (jarPattern != null) {
       context.setAttribute("org.eclipse.jetty.server.webapp.WebInfIncludeJarPattern", jarPattern);
     }
-    String tempDir = options.get("temp-dir");
-    if (tempDir != null && !tempDir.isBlank()) {
-      File dir = new File(tempDir).getAbsoluteFile();
-      Files.createDirectories(dir.toPath());
-      // Jetty only extracts the WAR again if it is newer than the previous copy: always start afresh
-      Path extracted = dir.toPath().resolve("webapp");
-      if (war != null && !Cleanup.delete(extracted)) {
-        Console.warn("Unable to empty " + extracted + ": a file in it is probably still open in"
-            + " another process (on Windows, an IDE or a server still running). Jetty may serve the files of"
-            + " the previous WAR: stop that process, or delete the directory, then restart.");
-      }
-      context.setTempDirectory(dir);
-    }
+    String tempDir = options.value("temp-dir");
+    if (tempDir != null) configureTempDirectory(Path.of(tempDir).toAbsolutePath());
     // Do not lock static files (allows editing them while the server runs)
     context.setInitParameter("org.eclipse.jetty.servlet.Default.useFileMappedBuffer", "false");
     context.setThrowUnavailableOnStartupException(true);
     server.setHandler(context);
+  }
 
-    Map<Integer, String> ports = new LinkedHashMap<>();
-    ports.put(httpPort, "HTTP");
-    if (httpsPort != null) ports.put(httpsPort, "HTTPS");
+  /**
+   * Serves the web application directory, combined with the jars of the classpath laid out as
+   * {@code WEB-INF/lib} when {@code webinf-lib} is set.
+   *
+   * @return the classpath entries left to add to the web application class loader
+   */
+  private List<String> configureBaseResource(List<String> classpath) throws IOException {
+    String webInfLibOption = options.value("webinf-lib");
+    if (webInfLibOption == null || classpath.isEmpty()) {
+      context.setBaseResourceAsPath(webapp);
+      return classpath;
+    }
+    webInfLib = WebInfLib.create(Path.of(webInfLibOption), classpath, webapp);
+    for (String warning : webInfLib.warnings()) Console.warn(warning);
+    ResourceFactory resources = context.getResourceFactory();
+    // The web application first, so that its own files win
+    context.setBaseResource(ResourceFactory.combine(resources.newResource(webapp),
+        resources.newResource(webInfLib.root())));
+    return webInfLib.extraClasspath();
+  }
 
+  private void configureTempDirectory(Path dir) throws IOException {
+    Files.createDirectories(dir);
+    // Jetty only extracts the WAR again if it is newer than the previous copy: always start afresh
+    Path extracted = dir.resolve("webapp");
+    if (war != null && !Cleanup.delete(extracted)) {
+      Console.warn("Unable to empty " + extracted + ": a file in it is probably still open in"
+          + " another process (on Windows, an IDE or a server still running). Jetty may serve the files of"
+          + " the previous WAR: stop that process, or delete the directory, then restart.");
+    }
+    context.setTempDirectory(dir.toFile());
+  }
+
+  /**
+   * Starts the server or, when a port is taken, reports which process holds it and exits.
+   */
+  private void start() throws Exception {
     try {
       server.start();
     } catch (Exception ex) {
@@ -307,9 +390,15 @@ public final class DevServer {
               .append(String.join(", ", owners)).append('\n');
         }
       }
-      System.err.println(message);
+      Console.printError(message.toString());
       System.exit(1);
     }
+  }
+
+  /**
+   * Waits for the server to stop, with ENTER or on interrupt, once started.
+   */
+  private void serve() throws InterruptedException {
     // Once stopped, the web application's threads still refer to it as their context class loader
     ClassLoader webappLoader = context.getClassLoader();
     AtomicBoolean stopped = new AtomicBoolean();
@@ -321,8 +410,20 @@ public final class DevServer {
     if (sync != null) sync.watch();
 
     String webDefaults = WebDefaults.check(context);
-    if (webDefaults != null) System.err.println(Console.warning(webDefaults));
+    if (webDefaults != null) Console.printError(Console.warning(webDefaults));
+    Console.print(readyMessage());
 
+    Thread console = startConsoleListener(server, ports, stopped);
+    server.join();
+    // On interrupt, the JVM is already exiting (and System.exit would block until the shutdown hooks are done)
+    if (shuttingDown.get()) return;
+    // Stopped with ENTER: let the console listener finish stopping (port check)
+    if (stopped.get()) console.join();
+    reportLingeringThreads(webappLoader);
+  }
+
+  /** {@return the URLs of the started server, followed by details of its configuration} */
+  private String readyMessage() {
     StringBuilder ready = new StringBuilder("\n").append(Console.success("Berlioz dev server started:")).append('\n');
     ready.append("  ").append(Console.link("http://" + hostname + ':' + httpPort + contextPath)).append('\n');
     if (httpsPort != null) {
@@ -342,15 +443,7 @@ public final class DevServer {
     }
     for (String detail : details) ready.append(Console.detail(detail)).append('\n');
     ready.append("Press ENTER to stop.\n");
-    System.out.println(ready);
-
-    Thread console = startConsoleListener(server, ports, stopped);
-    server.join();
-    // On interrupt, the JVM is already exiting (and System.exit would block until the shutdown hooks are done)
-    if (shuttingDown.get()) return;
-    // Stopped with ENTER: let the console listener finish stopping (port check)
-    if (stopped.get()) console.join();
-    reportLingeringThreads(webappLoader);
+    return ready.toString();
   }
 
   /**
@@ -360,7 +453,7 @@ public final class DevServer {
   private static void reportLingeringThreads(ClassLoader webappLoader) throws InterruptedException {
     List<Thread> lingering = LingeringThreads.find(LINGERING_THREADS_GRACE);
     if (lingering.isEmpty()) return;
-    System.err.println(Console.warning(LingeringThreads.describe(lingering, webappLoader)));
+    Console.printError(Console.warning(LingeringThreads.describe(lingering, webappLoader)));
   }
 
   /**
@@ -412,8 +505,10 @@ public final class DevServer {
   private static Thread startConsoleListener(Server server, Map<Integer, String> ports, AtomicBoolean stopped) {
     Thread listener = new Thread(() -> {
       try (BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
-        if (in.readLine() != null) {
-          System.out.println(Console.detail("Stopping Berlioz dev server..."));
+        // Any line stops the server
+        String line = in.readLine();
+        if (line != null) {
+          Console.print(Console.detail("Stopping Berlioz dev server..."));
           stop(server, ports, stopped);
         }
       } catch (Exception ex) {
@@ -434,27 +529,27 @@ public final class DevServer {
       throws IOException, InterruptedException {
     if (Files.exists(keystore)) {
       if (!isOwnCertificateForOtherHost(keystore, password, hostname)) return;
-      System.out.println(Console.detail("Replacing self-signed certificate in " + keystore + " to cover " + hostname));
+      Console.print(Console.detail("Replacing self-signed certificate in " + keystore + " to cover " + hostname));
       Files.delete(keystore);
     }
     Path parent = keystore.getParent();
     if (parent != null) Files.createDirectories(parent);
     String exe = System.getProperty("os.name").toLowerCase().contains("windows") ? "keytool.exe" : "keytool";
     Path keytool = Path.of(System.getProperty("java.home"), "bin", exe);
-    String san = "dns:localhost" + ("localhost".equalsIgnoreCase(hostname) ? "" : ",dns:" + hostname);
+    String san = "dns:" + LOCALHOST + (LOCALHOST.equalsIgnoreCase(hostname) ? "" : ",dns:" + hostname);
     List<String> command = List.of(keytool.toString(), "-genkeypair",
         "-alias", KEY_ALIAS,
         "-keyalg", "RSA", "-keysize", "2048", "-validity", "3650",
         "-dname", "CN=" + hostname,
         "-ext", "SAN=" + san + ",ip:127.0.0.1,ip:0:0:0:0:0:0:0:1",
-        "-storetype", "PKCS12",
+        "-storetype", KEYSTORE_TYPE,
         "-keystore", keystore.toString(),
         "-storepass", password, "-keypass", password);
     Process process = new ProcessBuilder(command).inheritIO().start();
     if (process.waitFor() != 0) {
       throw new IOException("Unable to create the development keystore " + keystore + " with " + keytool);
     }
-    System.out.println(Console.detail("Created self-signed certificate for " + hostname + " in " + keystore));
+    Console.print(Console.detail("Created self-signed certificate for " + hostname + " in " + keystore));
   }
 
   /**
@@ -463,7 +558,7 @@ public final class DevServer {
    */
   private static boolean isOwnCertificateForOtherHost(Path keystore, String password, String hostname) {
     try (var in = Files.newInputStream(keystore)) {
-      KeyStore store = KeyStore.getInstance("PKCS12");
+      KeyStore store = KeyStore.getInstance(KEYSTORE_TYPE);
       store.load(in, password.toCharArray());
       Certificate certificate = store.getCertificate(KEY_ALIAS);
       if (!(certificate instanceof X509Certificate x509)) return false;
@@ -499,18 +594,6 @@ public final class DevServer {
     throw new IllegalArgumentException("Expected --color=always or --color=never but got: --color=" + value);
   }
 
-  private static Map<String, List<String>> parse(String[] args) {
-    Map<String, List<String>> options = new HashMap<>();
-    for (String arg : args) {
-      if (!arg.startsWith("--") || arg.indexOf('=') < 0) {
-        throw new IllegalArgumentException("Expected an argument of the form --name=value but got: " + arg);
-      }
-      int eq = arg.indexOf('=');
-      options.computeIfAbsent(arg.substring(2, eq), k -> new ArrayList<>()).add(arg.substring(eq + 1));
-    }
-    return options;
-  }
-
   private static Map<String, String> toTokens(List<String> pairs) {
     Map<String, String> tokens = new LinkedHashMap<>();
     for (String pair : pairs) {
@@ -521,12 +604,63 @@ public final class DevServer {
     return tokens;
   }
 
-  private static String required(Map<String, String> options, String name) {
-    String value = options.get(name);
-    if (value == null || value.isBlank()) {
-      throw new IllegalArgumentException("Missing required argument --" + name + "=...");
+  /**
+   * The {@code --name=value} options; when an option is repeated, its last value is used unless
+   * all of them are asked for.
+   */
+  private static final class Options {
+
+    private final Map<String, List<String>> values;
+
+    private Options(Map<String, List<String>> values) {
+      this.values = values;
     }
-    return value;
+
+    static Options parse(String[] args) {
+      Map<String, List<String>> values = new HashMap<>();
+      for (String arg : args) {
+        int eq = arg.indexOf('=');
+        if (!arg.startsWith("--") || eq < 0) {
+          throw new IllegalArgumentException("Expected an argument of the form --name=value but got: " + arg);
+        }
+        values.computeIfAbsent(arg.substring(2, eq), k -> new ArrayList<>()).add(arg.substring(eq + 1));
+      }
+      return new Options(values);
+    }
+
+    /** {@return whether the option is given, even with a blank value} */
+    boolean contains(String name) {
+      return values.containsKey(name);
+    }
+
+    /** {@return the option's last value, or {@code null} when not given} */
+    String get(String name) {
+      List<String> all = values.get(name);
+      return all == null ? null : all.get(all.size() - 1);
+    }
+
+    /** {@return the option's last value, or the default value when not given} */
+    String getOrDefault(String name, String defaultValue) {
+      String value = get(name);
+      return value == null ? defaultValue : value;
+    }
+
+    /** {@return the option's last value, or {@code null} when not given or blank} */
+    String value(String name) {
+      String value = get(name);
+      return value == null || value.isBlank() ? null : value;
+    }
+
+    /** {@return all the values of a repeatable option, in order} */
+    List<String> all(String name) {
+      return values.getOrDefault(name, List.of());
+    }
+
+    String required(String name) {
+      String value = value(name);
+      if (value == null) throw new IllegalArgumentException("Missing required argument --" + name + "=...");
+      return value;
+    }
   }
 
 }

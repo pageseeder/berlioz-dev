@@ -1,5 +1,7 @@
 package org.pageseeder.berlioz.dev.server;
 
+import java.io.PrintStream;
+
 /**
  * Colors of the launcher's console output, decided by the plugin ({@code --color}) since the
  * server JVM only sees pipes to Gradle and cannot tell whether a person is watching.
@@ -9,7 +11,11 @@ package org.pageseeder.berlioz.dev.server;
  * the output into lines, and a style spanning several lines would leak into the next ones.
  *
  * <p>When colors are off (the default), the styling methods return the text unchanged.
+ *
+ * <p>The launcher's output goes through this class: it is the developer's console, read in the
+ * Gradle task's output, not a log, so it is written to the standard streams.
  */
+@SuppressWarnings("java:S106")
 final class Console {
 
   private static final String RESET = "\u001B[0m";
@@ -66,7 +72,22 @@ final class Console {
 
   /** Prints {@code [WARNING] message} on standard error, in {@link #warning(String) yellow}. */
   static void warn(String message) {
-    System.err.println(warning("[WARNING] " + message));
+    printError(warning("[WARNING] " + message));
+  }
+
+  /** Prints the text, followed by a line break, on standard output. */
+  static void print(String text) {
+    System.out.println(text);
+  }
+
+  /** Prints the text, followed by a line break, on standard error. */
+  static void printError(String text) {
+    System.err.println(text);
+  }
+
+  /** {@return standard error, for output that is not written through this class} */
+  static PrintStream stderr() {
+    return System.err;
   }
 
   /**
