@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
@@ -73,7 +74,12 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
 
   private static final String LAUNCHER_MODULE = "org.pageseeder.berlioz:berlioz-dev-server";
 
-  /** Creates the plugin; Gradle instantiates it when it is applied. */
+  /**
+   * Creates the plugin; Gradle instantiates it when it is applied.
+   *
+   * <p>Public, not protected: Gradle's instantiator only uses public constructors.
+   */
+  @SuppressWarnings("java:S5993")
   public BerliozDevPlugin() {
   }
 
@@ -93,7 +99,7 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
     extension.getWebappDirectory().convention(layout.getProjectDirectory().dir("src/main/webapp"));
     extension.getKeystore().convention(layout.getBuildDirectory().file("berlioz-dev/keystore.p12"));
     extension.getJettyLog().convention(layout.getBuildDirectory().file("berlioz-dev/jetty.log"));
-    String today = LocalDate.now().format(DateTimeFormatter.ISO_DATE);
+    String today = LocalDate.now(ZoneId.systemDefault()).format(DateTimeFormatter.ISO_DATE);
     // Initial values rather than conventions, so that put(...) and add(...) keep the defaults
     // (on a property that only has a convention, Gradle drops it; append(...) needs Gradle 8.7)
     extension.getTokens().set(project.provider(() ->
@@ -113,17 +119,15 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
 
     Configuration server = createServerConfiguration(project, extension);
 
-    ConfigurationContainer configurations = project.getConfigurations();
-    SourceSet main = project.getExtensions().getByType(SourceSetContainer.class).getByName(SourceSet.MAIN_SOURCE_SET_NAME);
-    JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
-    JavaToolchainService toolchains = project.getExtensions().getByType(JavaToolchainService.class);
-
-    registerRunTask(project, "appRun", "Runs the web application on embedded Jetty", RunMode.EXPLODED,
-        extension, server, main, configurations, java, toolchains);
-    registerRunTask(project, "appRunDebug", "Runs the web application on embedded Jetty with a debugger port",
-        RunMode.DEBUG, extension, server, main, configurations, java, toolchains);
-    registerRunTask(project, "appRunWar", "Builds the WAR and runs it on embedded Jetty", RunMode.WAR,
-        extension, server, main, configurations, java, toolchains);
+    RunTaskContext context = new RunTaskContext(project, extension, server,
+        project.getExtensions().getByType(SourceSetContainer.class).getByName(SourceSet.MAIN_SOURCE_SET_NAME),
+        project.getConfigurations(),
+        project.getExtensions().getByType(JavaPluginExtension.class),
+        project.getExtensions().getByType(JavaToolchainService.class));
+    registerRunTask(context, "appRun", "Runs the web application on embedded Jetty", RunMode.EXPLODED);
+    registerRunTask(context, "appRunDebug", "Runs the web application on embedded Jetty with a debugger port",
+        RunMode.DEBUG);
+    registerRunTask(context, "appRunWar", "Builds the WAR and runs it on embedded Jetty", RunMode.WAR);
 
     project.getTasks().register(JETTY_CONFIG_TASK_NAME, JettyConfigTask.class, task -> {
       task.setGroup("berlioz");
@@ -175,25 +179,28 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
     WAR
   }
 
-  private static void registerRunTask(Project project, String name, String description, RunMode mode,
-                                      BerliozDevExtension extension, Configuration server, SourceSet main,
-                                      ConfigurationContainer configurations, JavaPluginExtension java,
-                                      JavaToolchainService toolchains) {
+  /** What the run tasks are configured from, when they are configured (never used by task actions). */
+  private record RunTaskContext(Project project, BerliozDevExtension extension, Configuration server,
+                                SourceSet main, ConfigurationContainer configurations,
+                                JavaPluginExtension java, JavaToolchainService toolchains) {
+  }
+
+  private static void registerRunTask(RunTaskContext context, String name, String description, RunMode mode) {
+    Project project = context.project();
+    BerliozDevExtension extension = context.extension();
     project.getTasks().register(name, JavaExec.class, task -> {
       task.setGroup("berlioz");
       task.setDescription(description);
-      task.setClasspath(server);
+      task.setClasspath(context.server());
       task.getMainClass().set(LAUNCHER_MAIN_CLASS);
-      task.getJavaLauncher().convention(toolchains.launcherFor(java.getToolchain()));
+      task.getJavaLauncher().convention(context.toolchains().launcherFor(context.java().getToolchain()));
       task.setWorkingDir(project.getProjectDir());
       // Lets the launcher stop when ENTER is pressed
       task.doFirst(new StopLineInput.Apply());
       task.doFirst(new LoadEnvAction(extension.getEnv(), extension.getRequiredEnv()));
 
       // Before forking the server JVM (doFirst prepends, so this runs first), and once it has exited
-      Provider<Integer> httpsPort = extension.getHttpsEnabled().flatMap(enabled -> enabled
-          ? extension.getHttpsPort()
-          : project.getProviders().provider(() -> null));
+      Provider<Integer> httpsPort = httpsPort(project, extension);
       boolean debug = mode == RunMode.DEBUG;
       Provider<Integer> debugPort = debug
           ? extension.getDebugPort()
@@ -203,57 +210,9 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
       task.doLast(new CheckPortsAction(extension.getHttpPort(), httpsPort, debugPort,
           CheckPortsAction.When.AFTER_STOP));
 
-      // Resolved when the arguments are computed (see ConsoleColor), for the launcher and the web application
-      ConsoleColor color = project.getObjects().newInstance(ConsoleColor.class);
-      color.getSetting().set(extension.getColor());
-      color.getNoColor().set(project.getProviders().environmentVariable("NO_COLOR"));
-      color.getTerm().set(project.getProviders().environmentVariable("TERM"));
-
-      DevServerJvmArguments jvmArguments = project.getObjects().newInstance(DevServerJvmArguments.class);
-      jvmArguments.getMode().set(extension.getMode());
-      jvmArguments.getAppdata().set(extension.getAppdata());
-      jvmArguments.getColor().set(color);
-      jvmArguments.getConsole().set(extension.getConsole());
-      jvmArguments.getJvmArgs().set(extension.getJvmArgs());
-      task.getJvmArgumentProviders().add(jvmArguments);
-
-      DevServerArguments arguments = project.getObjects().newInstance(DevServerArguments.class);
-      if (mode == RunMode.WAR) {
-        // Also makes the task depend on the war task
-        arguments.getWar().set(project.getTasks().named(WarPlugin.WAR_TASK_NAME, War.class)
-            .flatMap(War::getArchiveFile));
-      } else {
-        // Serve a synchronised copy when there are tokens to replace, otherwise the source in place
-        Provider<Boolean> staged = extension.getTokens().zip(extension.getFilteredFiles(),
-            (tokens, files) -> !tokens.isEmpty() && !files.isEmpty());
-        arguments.getWebappSource().set(staged.flatMap(s -> s
-            ? extension.getWebappDirectory()
-            : project.getObjects().directoryProperty()));
-        arguments.getWebappDirectory().set(staged.flatMap(s -> s
-            ? project.getLayout().getBuildDirectory().dir("berlioz-dev/webapp")
-            : extension.getWebappDirectory()));
-        arguments.getTokens().set(extension.getTokens());
-        arguments.getFilteredFiles().set(extension.getFilteredFiles());
-        arguments.getWebappClasspath().from(main.getOutput(),
-            configurations.named(main.getRuntimeClasspathConfigurationName())
-                .map(runtime -> runtime.minus(configurations.getByName(WarPlugin.PROVIDED_RUNTIME_CONFIGURATION_NAME))));
-        // Not in the temp directory, which Jetty deletes at each start and stop
-        arguments.getWebInfLib().set(project.getLayout().getBuildDirectory().dir("berlioz-dev/" + name + "-lib"));
-      }
-      arguments.getContextPath().set(extension.getContextPath());
-      arguments.getHostname().set(extension.getHostname());
-      arguments.getHttpPort().set(extension.getHttpPort());
-      arguments.getHttpsPort().set(httpsPort);
-      arguments.getKeystore().set(extension.getKeystore());
-      arguments.getWebInfIncludeJarPattern().set(extension.getWebInfIncludeJarPattern());
-      arguments.getTempDirectory().set(project.getLayout().getBuildDirectory().dir("berlioz-dev/" + name));
-      arguments.getJettyLog().set(extension.getJettyLog());
-      arguments.getJettyModules().set(extension.getJettyModules());
-      arguments.getRequestLog().set(project.getLayout().getBuildDirectory().file("berlioz-dev/request.log"));
-      arguments.getPersistentSessions().set(extension.getPersistentSessions());
-      arguments.getSessionStore().set(project.getLayout().getBuildDirectory().dir("berlioz-dev/sessions"));
-      arguments.getColor().set(color);
-      task.getArgumentProviders().add(arguments);
+      ConsoleColor color = consoleColor(project, extension);
+      task.getJvmArgumentProviders().add(jvmArguments(project, extension, color));
+      task.getArgumentProviders().add(serverArguments(context, name, mode, httpsPort, color));
 
       if (debug) {
         task.debugOptions(options -> {
@@ -264,6 +223,85 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
         });
       }
     });
+  }
+
+  /** The HTTPS port, absent when HTTPS is disabled. */
+  private static Provider<Integer> httpsPort(Project project, BerliozDevExtension extension) {
+    return extension.getHttpsEnabled().flatMap(enabled -> Boolean.TRUE.equals(enabled)
+        ? extension.getHttpsPort()
+        : project.getProviders().provider(() -> null));
+  }
+
+  /** Resolved when the arguments are computed (see ConsoleColor), for the launcher and the web application. */
+  private static ConsoleColor consoleColor(Project project, BerliozDevExtension extension) {
+    ConsoleColor color = project.getObjects().newInstance(ConsoleColor.class);
+    color.getSetting().set(extension.getColor());
+    color.getNoColor().set(project.getProviders().environmentVariable("NO_COLOR"));
+    color.getTerm().set(project.getProviders().environmentVariable("TERM"));
+    return color;
+  }
+
+  private static DevServerJvmArguments jvmArguments(Project project, BerliozDevExtension extension,
+                                                    ConsoleColor color) {
+    DevServerJvmArguments jvmArguments = project.getObjects().newInstance(DevServerJvmArguments.class);
+    jvmArguments.getMode().set(extension.getMode());
+    jvmArguments.getAppdata().set(extension.getAppdata());
+    jvmArguments.getColor().set(color);
+    jvmArguments.getConsole().set(extension.getConsole());
+    jvmArguments.getJvmArgs().set(extension.getJvmArgs());
+    return jvmArguments;
+  }
+
+  private static DevServerArguments serverArguments(RunTaskContext context, String name, RunMode mode,
+                                                    Provider<Integer> httpsPort, ConsoleColor color) {
+    Project project = context.project();
+    BerliozDevExtension extension = context.extension();
+    DevServerArguments arguments = project.getObjects().newInstance(DevServerArguments.class);
+    if (mode == RunMode.WAR) {
+      // Also makes the task depend on the war task
+      arguments.getWar().set(project.getTasks().named(WarPlugin.WAR_TASK_NAME, War.class)
+          .flatMap(War::getArchiveFile));
+    } else {
+      setExplodedWebapp(arguments, context, name);
+    }
+    arguments.getContextPath().set(extension.getContextPath());
+    arguments.getHostname().set(extension.getHostname());
+    arguments.getHttpPort().set(extension.getHttpPort());
+    arguments.getHttpsPort().set(httpsPort);
+    arguments.getKeystore().set(extension.getKeystore());
+    arguments.getWebInfIncludeJarPattern().set(extension.getWebInfIncludeJarPattern());
+    arguments.getTempDirectory().set(project.getLayout().getBuildDirectory().dir("berlioz-dev/" + name));
+    arguments.getJettyLog().set(extension.getJettyLog());
+    arguments.getJettyModules().set(extension.getJettyModules());
+    arguments.getRequestLog().set(project.getLayout().getBuildDirectory().file("berlioz-dev/request.log"));
+    arguments.getPersistentSessions().set(extension.getPersistentSessions());
+    arguments.getSessionStore().set(project.getLayout().getBuildDirectory().dir("berlioz-dev/sessions"));
+    arguments.getColor().set(color);
+    return arguments;
+  }
+
+  /** The webapp directory, tokens and classpath of {@code appRun} and {@code appRunDebug}. */
+  private static void setExplodedWebapp(DevServerArguments arguments, RunTaskContext context, String name) {
+    Project project = context.project();
+    BerliozDevExtension extension = context.extension();
+    ConfigurationContainer configurations = context.configurations();
+    SourceSet main = context.main();
+    // Serve a synchronised copy when there are tokens to replace, otherwise the source in place
+    Provider<Boolean> staged = extension.getTokens().zip(extension.getFilteredFiles(),
+        (tokens, files) -> !tokens.isEmpty() && !files.isEmpty());
+    arguments.getWebappSource().set(staged.flatMap(s -> Boolean.TRUE.equals(s)
+        ? extension.getWebappDirectory()
+        : project.getObjects().directoryProperty()));
+    arguments.getWebappDirectory().set(staged.flatMap(s -> Boolean.TRUE.equals(s)
+        ? project.getLayout().getBuildDirectory().dir("berlioz-dev/webapp")
+        : extension.getWebappDirectory()));
+    arguments.getTokens().set(extension.getTokens());
+    arguments.getFilteredFiles().set(extension.getFilteredFiles());
+    arguments.getWebappClasspath().from(main.getOutput(),
+        configurations.named(main.getRuntimeClasspathConfigurationName())
+            .map(runtime -> runtime.minus(configurations.getByName(WarPlugin.PROVIDED_RUNTIME_CONFIGURATION_NAME))));
+    // Not in the temp directory, which Jetty deletes at each start and stop
+    arguments.getWebInfLib().set(project.getLayout().getBuildDirectory().dir("berlioz-dev/" + name + "-lib"));
   }
 
   private static String pluginVersion() {

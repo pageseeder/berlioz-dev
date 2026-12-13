@@ -12,7 +12,12 @@ import org.gradle.api.provider.SetProperty;
  */
 public abstract class BerliozDevExtension {
 
-  /** Creates the extension; Gradle instantiates it and the plugin sets its conventions. */
+  /**
+   * Creates the extension; Gradle instantiates it and the plugin sets its conventions.
+   *
+   * <p>Public, not protected: Gradle's instantiator only uses public constructors.
+   */
+  @SuppressWarnings("java:S5993")
   public BerliozDevExtension() {
   }
 
