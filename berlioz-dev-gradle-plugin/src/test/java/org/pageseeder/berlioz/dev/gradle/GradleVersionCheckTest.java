@@ -24,8 +24,8 @@ class GradleVersionCheckTest {
   @ParameterizedTest
   @ValueSource(strings = {"8.4", "8.0.2", "7.6.4"})
   void rejectsOlderVersions(String version) {
-    GradleException ex = assertThrows(GradleException.class,
-        () -> BerliozDevPlugin.checkGradleVersion(GradleVersion.version(version)));
+    GradleVersion gradleVersion = GradleVersion.version(version);
+    GradleException ex = assertThrows(GradleException.class, () -> BerliozDevPlugin.checkGradleVersion(gradleVersion));
     assertTrue(ex.getMessage().contains("requires Gradle 8.5 or later, this build uses " + version), ex.getMessage());
   }
 

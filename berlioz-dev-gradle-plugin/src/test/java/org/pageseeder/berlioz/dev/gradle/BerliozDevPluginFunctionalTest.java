@@ -202,7 +202,7 @@ class BerliozDevPluginFunctionalTest {
     try (ZipFile war = new ZipFile(projectDir.resolve("build/libs/sample-1.2.3.war").toFile())) {
       String filtered = new String(war.getInputStream(war.getEntry("WEB-INF/config/config.xml")).readAllBytes());
       String unfiltered = new String(war.getInputStream(war.getEntry("WEB-INF/config/other.xml")).readAllBytes());
-      assertTrue(filtered.equals("<app version=\"1.2.3\" date=\"" + LocalDate.now() + "\"/>"), filtered);
+      assertEquals("<app version=\"1.2.3\" date=\"" + LocalDate.now() + "\"/>", filtered);
       assertTrue(unfiltered.contains("@APP_VERSION@"), unfiltered);
     }
   }

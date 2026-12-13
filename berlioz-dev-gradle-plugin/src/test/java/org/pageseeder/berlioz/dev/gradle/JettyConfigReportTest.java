@@ -72,8 +72,10 @@ class JettyConfigReportTest {
 
   @Test
   void reportsNoDifference() {
-    String dockerfile = "FROM jetty:12.0.41\nRUN java -jar start.jar --add-modules=http,http-forwarded,ee8-webapp"
-        + " jetty.httpConfig.sendServerVersion=false\n";
+    String dockerfile = """
+        FROM jetty:12.0.41
+        RUN java -jar start.jar --add-modules=http,http-forwarded,ee8-webapp jetty.httpConfig.sendServerVersion=false
+        """;
     JettyConfigReport.Local local = new JettyConfigReport.Local("12.0.41", EnumSet.of(JettyModule.FORWARDED), false, null, false);
     String report = JettyConfigReport.format(local, "Dockerfile", DockerfileJetty.parse(dockerfile));
     assertTrue(report.contains("= forwarded"), report);
@@ -82,8 +84,10 @@ class JettyConfigReportTest {
 
   @Test
   void persistentSessionsAreNotADifference() {
-    String withoutSessions = "FROM jetty:12.0.41\nRUN java -jar start.jar --add-modules=http,ee8-webapp"
-        + " jetty.httpConfig.sendServerVersion=false\n";
+    String withoutSessions = """
+        FROM jetty:12.0.41
+        RUN java -jar start.jar --add-modules=http,ee8-webapp jetty.httpConfig.sendServerVersion=false
+        """;
     JettyConfigReport.Local local = new JettyConfigReport.Local("12.0.41", EnumSet.noneOf(JettyModule.class), false,
         null, true);
     String report = JettyConfigReport.format(local, "Dockerfile", DockerfileJetty.parse(withoutSessions));
@@ -101,10 +105,12 @@ class JettyConfigReportTest {
   void resolvesModuleNames() {
     assertEquals(EnumSet.of(JettyModule.EE8_ANNOTATIONS, JettyModule.FORWARDED),
         JettyModule.resolve(List.of("server", "http-forwarded", "console-capture", "ee8-annotations", "ee8-webapp")));
-    GradleException unknown = assertThrows(GradleException.class, () -> JettyModule.resolve(Set.of("gzip")));
+    Set<String> gzip = Set.of("gzip");
+    GradleException unknown = assertThrows(GradleException.class, () -> JettyModule.resolve(gzip));
     assertTrue(unknown.getMessage().contains("ee8-annotations, forwarded, requestlog, session-store-file"),
         unknown.getMessage());
-    GradleException https = assertThrows(GradleException.class, () -> JettyModule.resolve(Set.of("ssl")));
+    Set<String> ssl = Set.of("ssl");
+    GradleException https = assertThrows(GradleException.class, () -> JettyModule.resolve(ssl));
     assertTrue(https.getMessage().contains("httpsEnabled"), https.getMessage());
   }
 

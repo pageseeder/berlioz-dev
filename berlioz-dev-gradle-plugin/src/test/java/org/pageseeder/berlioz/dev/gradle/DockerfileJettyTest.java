@@ -72,9 +72,12 @@ class DockerfileJettyTest {
 
   @Test
   void withoutStartCommandOrJettyImage() {
-    DockerfileJetty jetty = DockerfileJetty.parse("FROM jetty:12.0.41 AS build\n"
-        + "RUN java -jar start.jar --add-modules=forwarded\n"
-        + "FROM eclipse-temurin:21\nCMD [\"java\"]\n");
+    DockerfileJetty jetty = DockerfileJetty.parse("""
+        FROM jetty:12.0.41 AS build
+        RUN java -jar start.jar --add-modules=forwarded
+        FROM eclipse-temurin:21
+        CMD ["java"]
+        """);
     assertNull(jetty.jettyVersion());
     assertFalse(jetty.hasStartCommand());
     assertTrue(jetty.modules().isEmpty());
