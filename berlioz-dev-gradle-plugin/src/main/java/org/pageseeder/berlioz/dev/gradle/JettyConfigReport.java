@@ -63,6 +63,8 @@ final class JettyConfigReport {
 
   private static final String SEND_SERVER_VERSION = "jetty.httpConfig.sendServerVersion";
 
+  private static final String JETTY_VERSION = "Jetty version";
+
   /** Prefixes of the properties of logging modules, whose differences do not affect the web application. */
   private static final List<String> LOGGING_PROPERTIES = List.of("jetty.console-capture.", "jetty.requestlog.",
       "jetty.logging.");
@@ -94,71 +96,80 @@ final class JettyConfigReport {
 
   private static void compareVersion(Local local, DockerfileJetty docker, List<Finding> findings) {
     if (docker.jettyVersion() == null) {
-      findings.add(new Finding(Kind.NOTE, "Jetty version", "no FROM jetty:<version> image found"));
+      findings.add(new Finding(Kind.NOTE, JETTY_VERSION, "no FROM jetty:<version> image found"));
     } else if (docker.jettyVersion().equals(local.jettyVersion())) {
       findings.add(new Finding(Kind.SAME, "Jetty " + local.jettyVersion(), ""));
     } else if ((local.jettyVersion() + ".").startsWith(docker.jettyVersion() + ".")) {
-      findings.add(new Finding(Kind.NOTE, "Jetty version", "local " + local.jettyVersion() + ", Dockerfile "
-          + docker.jettyVersion() + " (a floating tag, the latest " + docker.jettyVersion()
-          + ".x when the image is built): pin it to compare"));
+      findings.add(new Finding(Kind.NOTE, JETTY_VERSION, localAndDocker(local.jettyVersion(), docker.jettyVersion())
+          + " (a floating tag, the latest " + docker.jettyVersion() + ".x when the image is built): pin it to compare"));
     } else {
-      findings.add(new Finding(Kind.DIFFERENT, "Jetty version", "local " + local.jettyVersion() + ", Dockerfile "
-          + docker.jettyVersion() + ": set berliozDev.jettyVersion = \"" + docker.jettyVersion() + "\""));
+      findings.add(new Finding(Kind.DIFFERENT, JETTY_VERSION, localAndDocker(local.jettyVersion(), docker.jettyVersion())
+          + ": set berliozDev.jettyVersion = \"" + docker.jettyVersion() + "\""));
     }
   }
 
+  /** The modules of the Dockerfile, sorted out against the local configuration. */
+  private record DockerModules(Set<JettyModule> modules, Set<String> https, List<String> notApplicable) {
+  }
+
   private static void compareModules(Local local, DockerfileJetty docker, List<Finding> findings) {
-    Set<JettyModule> dockerModules = new LinkedHashSet<>();
-    Set<String> dockerHttps = new LinkedHashSet<>();
-    List<String> notApplicable = new ArrayList<>();
+    DockerModules dockerModules = sortModules(docker, findings);
+    for (JettyModule module : JettyModule.values()) {
+      compareModule(module, local, dockerModules.modules().contains(module), findings);
+    }
+    compareHttps(local, dockerModules.https(), findings);
+    if (!dockerModules.notApplicable().isEmpty()) {
+      findings.add(new Finding(Kind.NOTE, String.join(", ", dockerModules.notApplicable()), "not applicable locally"));
+    }
+  }
+
+  private static DockerModules sortModules(DockerfileJetty docker, List<Finding> findings) {
+    DockerModules sorted = new DockerModules(new LinkedHashSet<>(), new LinkedHashSet<>(), new ArrayList<>());
     for (String name : docker.modules()) {
       if (JettyModule.BASELINE.contains(name)) continue;
       if (JettyModule.HTTPS.contains(name)) {
-        dockerHttps.add(name);
+        sorted.https().add(name);
       } else if (JettyModule.NOT_APPLICABLE.contains(name)) {
-        notApplicable.add(name);
+        sorted.notApplicable().add(name);
       } else if (name.equals("http-forwarded")) {
-        dockerModules.add(JettyModule.FORWARDED);
+        sorted.modules().add(JettyModule.FORWARDED);
         findings.add(new Finding(Kind.NOTE, name, "deprecated name of the forwarded module"));
       } else {
-        JettyModule module = JettyModule.forName(name).orElse(null);
-        if (module == null) {
-          findings.add(new Finding(Kind.DIFFERENT, name, "Dockerfile only, not supported by berlioz-dev"));
-        } else {
-          dockerModules.add(module);
-        }
+        JettyModule.forName(name).ifPresentOrElse(sorted.modules()::add, () ->
+            findings.add(new Finding(Kind.DIFFERENT, name, "Dockerfile only, not supported by berlioz-dev")));
       }
     }
-    for (JettyModule module : JettyModule.values()) {
-      boolean inDocker = dockerModules.contains(module);
-      boolean inLocal = local.modules().contains(module);
-      if (module == JettyModule.SESSION_STORE_FILE && local.persistentSessions() && !inLocal) {
-        // Sessions are saved in files either way, only for convenience locally
-        findings.add(inDocker
-            ? new Finding(Kind.SAME, module.moduleName(), "berliozDev.persistentSessions")
-            : new Finding(Kind.NOTE, module.moduleName(), "local only (berliozDev.persistentSessions),"
-                + " sessions kept across restarts for convenience"));
-      } else if (inDocker && inLocal) {
-        findings.add(new Finding(Kind.SAME, module.moduleName(), ""));
-      } else if (inDocker || inLocal) {
-        // The request log has no effect on the web application
-        Kind kind = module == JettyModule.REQUESTLOG ? Kind.NOTE : Kind.DIFFERENT;
-        String message = (inDocker
-            ? "Dockerfile only, add it to berliozDev.jettyModules"
-            : "local only, add it to the Dockerfile or remove it from berliozDev.jettyModules")
-            + " [" + module.description() + "]";
-        findings.add(new Finding(kind, module.moduleName(), message));
-      }
+    return sorted;
+  }
+
+  private static void compareModule(JettyModule module, Local local, boolean inDocker, List<Finding> findings) {
+    boolean inLocal = local.modules().contains(module);
+    if (module == JettyModule.SESSION_STORE_FILE && local.persistentSessions() && !inLocal) {
+      // Sessions are saved in files either way, only for convenience locally
+      findings.add(inDocker
+          ? new Finding(Kind.SAME, module.moduleName(), "berliozDev.persistentSessions")
+          : new Finding(Kind.NOTE, module.moduleName(), "local only (berliozDev.persistentSessions),"
+              + " sessions kept across restarts for convenience"));
+    } else if (inDocker && inLocal) {
+      findings.add(new Finding(Kind.SAME, module.moduleName(), ""));
+    } else if (inDocker || inLocal) {
+      // The request log has no effect on the web application
+      Kind kind = module == JettyModule.REQUESTLOG ? Kind.NOTE : Kind.DIFFERENT;
+      String message = (inDocker
+          ? "Dockerfile only, add it to berliozDev.jettyModules"
+          : "local only, add it to the Dockerfile or remove it from berliozDev.jettyModules")
+          + " [" + module.description() + "]";
+      findings.add(new Finding(kind, module.moduleName(), message));
     }
+  }
+
+  private static void compareHttps(Local local, Set<String> dockerHttps, List<Finding> findings) {
     if (local.https() && dockerHttps.isEmpty()) {
       findings.add(new Finding(Kind.NOTE, "ssl, https", "local only (berliozDev.httpsEnabled); in production,"
           + " HTTPS is usually handled by a proxy, see the forwarded module"));
     } else if (!local.https() && !dockerHttps.isEmpty()) {
       findings.add(new Finding(Kind.DIFFERENT, String.join(", ", dockerHttps),
           "Dockerfile only: set berliozDev.httpsEnabled = true"));
-    }
-    if (!notApplicable.isEmpty()) {
-      findings.add(new Finding(Kind.NOTE, String.join(", ", notApplicable), "not applicable locally"));
     }
   }
 
@@ -195,9 +206,13 @@ final class JettyConfigReport {
       if (local != null) findings.add(new Finding(Kind.SAME, name, ""));
       return;
     }
-    String fix = setting == null ? "" : docker == null ? ": clear " + setting : ": set " + setting;
-    findings.add(new Finding(Kind.DIFFERENT, name, "local " + display(local) + ", Dockerfile " + display(docker)
-        + fix));
+    String fix = "";
+    if (setting != null) fix = (docker == null ? ": clear " : ": set ") + setting;
+    findings.add(new Finding(Kind.DIFFERENT, name, localAndDocker(display(local), display(docker)) + fix));
+  }
+
+  private static String localAndDocker(String local, String docker) {
+    return "local " + local + ", Dockerfile " + docker;
   }
 
   private static String display(String value) {
@@ -217,10 +232,13 @@ final class JettyConfigReport {
       out.append('\n');
     }
     long differences = findings.stream().filter(f -> f.kind() == Kind.DIFFERENT).count();
-    out.append('\n').append(differences == 0
-        ? "No difference that may change the behaviour of the web application."
-        : differences + (differences == 1 ? " difference" : " differences")
-            + " (!) that may change the behaviour of the web application.").append('\n');
+    out.append('\n');
+    if (differences == 0) {
+      out.append("No difference that may change the behaviour of the web application.\n");
+    } else {
+      String noun = differences == 1 ? " difference" : " differences";
+      out.append(differences).append(noun).append(" (!) that may change the behaviour of the web application.\n");
+    }
     return out.toString();
   }
 
