@@ -53,13 +53,13 @@ class JettyLogTest {
 
   @Test
   void colorsConsoleCopyButNeverTheFile() {
+    ByteArrayOutputStream file = new ByteArrayOutputStream();
+    ByteArrayOutputStream console = new ByteArrayOutputStream();
     Console.setEnabled(true);
-    try {
-      ByteArrayOutputStream file = new ByteArrayOutputStream();
-      ByteArrayOutputStream console = new ByteArrayOutputStream();
+    try (PrintStream out = new PrintStream(console, true, StandardCharsets.UTF_8);
+         JettyLog.TeeStream tee = new JettyLog.TeeStream(file, out)) {
       JettyLoggerConfiguration config = new JettyLoggerConfiguration();
-      StdErrAppender appender = new StdErrAppender(config,
-          new JettyLog.TeeStream(file, new PrintStream(console, true, StandardCharsets.UTF_8)));
+      StdErrAppender appender = new StdErrAppender(config, tee);
       JettyLogger test = new JettyLogger(new JettyLoggerFactory(config), "org.eclipse.jetty.test", appender);
       test.setLevel(JettyLevel.INFO);
       test.warn("request failed", new IllegalStateException("boom"));
