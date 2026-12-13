@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +37,7 @@ class WebappSyncTest {
   }
 
   @Test
-  void syncsChangesAndDeletions() throws Exception {
+  void syncsChangesAndDeletions() throws IOException {
     Path source = dir.resolve("src");
     Path target = dir.resolve("staged");
     Path xsl = source.resolve("WEB-INF/xslt/page.xsl");
@@ -47,23 +46,25 @@ class WebappSyncTest {
     write(css, "body{}");
     WebappSync sync = newSync(source, target);
     sync.mirror();
-    sync.watch();
 
     write(xsl, "v2 updated");
     Files.setLastModifiedTime(xsl, FileTime.from(Instant.now().plusSeconds(5)));
     Files.delete(css);
     write(source.resolve("WEB-INF/config/config.xml"), "@APP_VERSION@");
 
-    awaitTrue(() -> Files.readString(target.resolve("WEB-INF/xslt/page.xsl")).equals("v2 updated")
-        && !Files.exists(target.resolve("css/old.css"))
-        && Files.exists(target.resolve("WEB-INF/config/config.xml"))
-        && Files.readString(target.resolve("WEB-INF/config/config.xml")).equals("1.0"));
+    sync.syncChanges();
+
+    assertEquals("v2 updated", Files.readString(target.resolve("WEB-INF/xslt/page.xsl")));
+    assertFalse(Files.exists(target.resolve("css/old.css")));
+    assertEquals("1.0", Files.readString(target.resolve("WEB-INF/config/config.xml")));
   }
 
   @Test
   void rejectsNestedDirectories() {
-    assertThrows(IllegalArgumentException.class, () -> newSync(dir, dir.resolve("build/webapp")));
-    assertThrows(IllegalArgumentException.class, () -> newSync(dir.resolve("src"), dir));
+    Path staged = dir.resolve("build/webapp");
+    Path source = dir.resolve("src");
+    assertThrows(IllegalArgumentException.class, () -> newSync(dir, staged));
+    assertThrows(IllegalArgumentException.class, () -> newSync(source, dir));
   }
 
   @Test
@@ -84,23 +85,6 @@ class WebappSyncTest {
   private static void write(Path file, String content) throws IOException {
     Files.createDirectories(file.getParent());
     Files.writeString(file, content);
-  }
-
-  private interface Check {
-    boolean test() throws IOException;
-  }
-
-  private static void awaitTrue(Check check) throws Exception {
-    Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-    while (Instant.now().isBefore(deadline)) {
-      try {
-        if (check.test()) return;
-      } catch (IOException ex) {
-        // not synced yet
-      }
-      Thread.sleep(100);
-    }
-    throw new AssertionError("Staged web application not synced within 10 seconds");
   }
 
 }

@@ -88,7 +88,8 @@ final class WebappSync {
     watcher.start();
   }
 
-  private void syncChanges() throws IOException {
+  /** Copies the files changed since the last scan and removes the deleted ones (one poll of {@link #watch()}). */
+  void syncChanges() throws IOException {
     Map<String, Stamp> current = scan();
     List<String> changed = new ArrayList<>();
     for (Map.Entry<String, Stamp> entry : current.entrySet()) {
