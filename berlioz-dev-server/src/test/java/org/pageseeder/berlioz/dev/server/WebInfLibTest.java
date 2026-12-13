@@ -9,7 +9,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
-import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -82,7 +81,7 @@ class WebInfLibTest {
     try (ResourceFactory.Closeable factory = ResourceFactory.closeable()) {
       Resource base = ResourceFactory.combine(factory.newResource(webapp), factory.newResource(lib.root()));
       List<String> names = base.resolve("WEB-INF/lib/").list().stream()
-          .map(Resource::getFileName).sorted().collect(Collectors.toList());
+          .map(Resource::getFileName).sorted().toList();
       assertEquals(List.of("lib-a-1.0.jar", "own-1.0.jar"), names);
       assertTrue(base.resolve("WEB-INF/web.xml").exists());
     }
