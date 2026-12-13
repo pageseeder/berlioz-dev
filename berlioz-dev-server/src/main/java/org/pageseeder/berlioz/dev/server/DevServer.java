@@ -112,6 +112,9 @@ public final class DevServer {
 
   private static final String OPTION_WEBAPP = "webapp";
 
+  /** The directory of the temp directory where Jetty extracts the WAR (not the {@code webapp} option). */
+  private static final String EXTRACTED_WAR_DIR = "webapp";
+
   /**
    * How long to wait, once the server has stopped, before reporting non-daemon threads still
    * running, so that threads about to finish are not reported. It does not delay the exit.
@@ -362,7 +365,7 @@ public final class DevServer {
   private void configureTempDirectory(Path dir) throws IOException {
     Files.createDirectories(dir);
     // Jetty only extracts the WAR again if it is newer than the previous copy: always start afresh
-    Path extracted = dir.resolve("webapp");
+    Path extracted = dir.resolve(EXTRACTED_WAR_DIR);
     if (war != null && !Cleanup.delete(extracted)) {
       Console.warn("Unable to empty " + extracted + ": a file in it is probably still open in"
           + " another process (on Windows, an IDE or a server still running). Jetty may serve the files of"
