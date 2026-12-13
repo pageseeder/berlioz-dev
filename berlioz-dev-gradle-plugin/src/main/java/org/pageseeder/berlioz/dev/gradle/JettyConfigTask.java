@@ -24,7 +24,12 @@ import org.gradle.api.tasks.UntrackedTask;
 @UntrackedTask(because = "It prints a report and reads the Dockerfile each time")
 public abstract class JettyConfigTask extends DefaultTask {
 
-  /** Creates the task; Gradle instantiates it and the plugin sets its inputs. */
+  /**
+   * Creates the task; Gradle instantiates it and the plugin sets its inputs.
+   *
+   * <p>Public, not protected: Gradle's instantiator only uses public constructors.
+   */
+  @SuppressWarnings("java:S5993")
   public JettyConfigTask() {
   }
 

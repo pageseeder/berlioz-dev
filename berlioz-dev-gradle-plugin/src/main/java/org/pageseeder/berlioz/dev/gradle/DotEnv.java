@@ -21,7 +21,8 @@ import java.util.regex.Pattern;
  */
 final class DotEnv {
 
-  private static final Pattern LINE = Pattern.compile("^\\s*(?:export\\s+)?([A-Za-z_][A-Za-z0-9_.]*)\\s*=\\s*(.*)$");
+  /** A {@code NAME=value} line, used with {@code matches()}; the value is trimmed afterwards. */
+  private static final Pattern LINE = Pattern.compile("\\s*+(?:export\\s++)?([A-Za-z_][A-Za-z0-9_.]*+)\\s*+=(.*)");
 
   private DotEnv() {
   }
@@ -66,10 +67,13 @@ final class DotEnv {
   }
 
   private static int closingQuote(String raw, char quote) {
+    boolean escaped = false;
     for (int i = 1; i < raw.length(); i++) {
       char c = raw.charAt(i);
-      if (quote == '"' && c == '\\') {
-        i++;
+      if (escaped) {
+        escaped = false;
+      } else if (quote == '"' && c == '\\') {
+        escaped = true;
       } else if (c == quote) {
         return i;
       }
@@ -79,20 +83,25 @@ final class DotEnv {
 
   private static String unescape(String s) {
     StringBuilder out = new StringBuilder(s.length());
+    boolean escaped = false;
     for (int i = 0; i < s.length(); i++) {
       char c = s.charAt(i);
-      if (c == '\\' && i + 1 < s.length()) {
-        char next = s.charAt(++i);
-        switch (next) {
+      if (escaped) {
+        escaped = false;
+        switch (c) {
           case 'n' -> out.append('\n');
           case 't' -> out.append('\t');
           case 'r' -> out.append('\r');
-          default -> out.append(next);
+          default -> out.append(c);
         }
+      } else if (c == '\\') {
+        escaped = true;
       } else {
         out.append(c);
       }
     }
+    // A trailing backslash is kept as is
+    if (escaped) out.append('\\');
     return out.toString();
   }
 

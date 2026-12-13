@@ -25,7 +25,12 @@ public abstract class DevServerJvmArguments implements CommandLineArgumentProvid
   /** The values of {@link BerliozDevExtension#getConsole()}. */
   static final List<String> CONSOLE_LEVELS = List.of("quiet", "normal", "verbose", "legacy");
 
-  /** Creates the arguments; Gradle instantiates them and the plugin sets their values. */
+  /**
+   * Creates the arguments; Gradle instantiates them and the plugin sets their values.
+   *
+   * <p>Public, not protected: Gradle's instantiator only uses public constructors.
+   */
+  @SuppressWarnings("java:S5993")
   public DevServerJvmArguments() {
   }
 

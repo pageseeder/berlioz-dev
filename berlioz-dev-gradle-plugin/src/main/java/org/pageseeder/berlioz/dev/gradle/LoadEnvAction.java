@@ -42,44 +42,58 @@ final class LoadEnvAction implements Action<Task> {
     JavaExec exec = (JavaExec) task;
     Logger logger = task.getLogger();
     File file = this.envFile.isPresent() ? this.envFile.get().getAsFile() : null;
-
     if (file != null && file.isFile()) {
-      Map<String, String> values;
-      try {
-        values = DotEnv.parse(Files.readString(file.toPath(), StandardCharsets.UTF_8), file.getName());
-      } catch (IOException ex) {
-        throw new UncheckedIOException("Unable to read " + file, ex);
-      }
-      List<String> loaded = new ArrayList<>();
-      List<String> overridden = new ArrayList<>();
-      for (Map.Entry<String, String> entry : values.entrySet()) {
-        if (entry.getValue().isBlank()) continue;
-        if (isSet(exec.getEnvironment().get(entry.getKey()))) {
-          overridden.add(entry.getKey());
-        } else {
-          exec.environment(entry.getKey(), entry.getValue());
-          loaded.add(entry.getKey());
-        }
-      }
-      logger.lifecycle("Loaded {} environment variable(s) from {}{}", loaded.size(), file,
-          loaded.isEmpty() ? "" : ": " + String.join(", ", loaded));
-      if (!overridden.isEmpty()) {
-        logger.lifecycle("Kept from the current environment: {}", String.join(", ", overridden));
-      }
+      load(exec, file, logger);
     } else if (file != null) {
       logger.info("Environment file {} not found", file);
     }
+    warnMissing(exec, file, logger);
+  }
 
+  /** Sets the variables of the file that are not already set in the environment. */
+  private static void load(JavaExec exec, File file, Logger logger) {
+    Map<String, String> values;
+    try {
+      values = DotEnv.parse(Files.readString(file.toPath(), StandardCharsets.UTF_8), file.getName());
+    } catch (IOException ex) {
+      throw new UncheckedIOException("Unable to read " + file, ex);
+    }
+    List<String> loaded = new ArrayList<>();
+    List<String> overridden = new ArrayList<>();
+    for (Map.Entry<String, String> entry : values.entrySet()) {
+      if (entry.getValue().isBlank()) continue;
+      if (isSet(exec.getEnvironment().get(entry.getKey()))) {
+        overridden.add(entry.getKey());
+      } else {
+        exec.environment(entry.getKey(), entry.getValue());
+        loaded.add(entry.getKey());
+      }
+    }
+    logger.lifecycle("Loaded {} environment variable(s) from {}{}", loaded.size(), file,
+        loaded.isEmpty() ? "" : ": " + String.join(", ", loaded));
+    if (!overridden.isEmpty()) {
+      logger.lifecycle("Kept from the current environment: {}", String.join(", ", overridden));
+    }
+  }
+
+  /** Warns about the required variables that are not set. */
+  private void warnMissing(JavaExec exec, File file, Logger logger) {
     List<String> missing = new ArrayList<>();
     for (String name : this.required.get()) {
       if (!isSet(exec.getEnvironment().get(name))) missing.add(name);
     }
-    if (!missing.isEmpty()) {
-      String hint = file != null
-          ? "Set them in " + file + (file.isFile() ? "" : " (not found)") + " or in the environment."
-          : "Set them in the environment, or use berliozDev { env = ... } to load a .env file.";
-      logger.warn("\n[WARNING] Missing environment variable(s): {}\n{}\n", String.join(", ", missing), hint);
+    if (!missing.isEmpty() && logger.isWarnEnabled()) {
+      logger.warn("\n[WARNING] Missing environment variable(s): {}\n{}\n", String.join(", ", missing), hint(file));
     }
+  }
+
+  /** Where to set the missing variables. */
+  private static String hint(File file) {
+    if (file == null) {
+      return "Set them in the environment, or use berliozDev { env = ... } to load a .env file.";
+    }
+    String notFound = file.isFile() ? "" : " (not found)";
+    return "Set them in " + file + notFound + " or in the environment.";
   }
 
   private static boolean isSet(Object value) {
