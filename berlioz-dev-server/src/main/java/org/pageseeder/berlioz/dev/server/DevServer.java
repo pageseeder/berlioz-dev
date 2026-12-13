@@ -21,7 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Function;
+import java.util.function.IntFunction;
 
 import org.eclipse.jetty.ee8.webapp.ClassMatcher;
 import org.eclipse.jetty.ee8.webapp.WebAppContext;
@@ -408,7 +408,7 @@ public final class DevServer {
    * processes holding the ports when one is taken, or the stack trace in gray for an unexpected
    * failure (an invalid option is reported by its message alone).
    */
-  static String startupFailure(Exception ex, Map<Integer, String> ports, Function<Integer, List<String>> owners) {
+  static String startupFailure(Exception ex, Map<Integer, String> ports, IntFunction<List<String>> owners) {
     StringBuilder message = new StringBuilder("\n");
     BindException bind = findBindException(ex);
     String reason;
