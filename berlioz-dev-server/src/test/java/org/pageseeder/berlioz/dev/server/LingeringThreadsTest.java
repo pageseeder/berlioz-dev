@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
@@ -38,7 +39,7 @@ class LingeringThreadsTest {
 
   @Test
   void waitsForThreadsFinishingDuringGracePeriod() throws Exception {
-    Thread finishing = new Thread(() -> sleep(200), "test-finishing");
+    Thread finishing = new Thread(() -> await(new CountDownLatch(1), Duration.ofMillis(200)), "test-finishing");
     finishing.start();
     long started = System.nanoTime();
     try {
@@ -63,7 +64,7 @@ class LingeringThreadsTest {
   }
 
   @Test
-  void attributesThreadsToWebappByContextClassLoader() throws Exception {
+  void attributesThreadsToWebappByContextClassLoader() {
     ClassLoader webapp = new URLClassLoader(new URL[0], null);
     ClassLoader child = new URLClassLoader(new URL[0], webapp);
     Thread thread = new Thread(() -> {}, "test");
@@ -89,7 +90,10 @@ class LingeringThreadsTest {
       Thread worker = LingeringThreads.find(Duration.ZERO).stream()
           .filter(t -> t.getName().equals("accounts.data")).findFirst().orElseThrow();
       // Let the worker go back to waiting for tasks
-      sleep(100);
+      long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+      while (!LingeringThreads.isIdleExecutor(worker.getStackTrace()) && System.nanoTime() < deadline) {
+        Thread.onSpinWait();
+      }
       String message = LingeringThreads.describe(List.of(worker), webapp);
       assertTrue(message.contains("\"accounts.data\" (started by the web application): idle executor thread"), message);
       assertTrue(message.contains("Idle executor workers may stay alive until their executor is shut down"
@@ -147,9 +151,9 @@ class LingeringThreadsTest {
     }
   }
 
-  private static void sleep(long ms) {
+  private static void await(CountDownLatch latch, Duration timeout) {
     try {
-      Thread.sleep(ms);
+      latch.await(timeout.toMillis(), TimeUnit.MILLISECONDS);
     } catch (InterruptedException ex) {
       Thread.currentThread().interrupt();
     }

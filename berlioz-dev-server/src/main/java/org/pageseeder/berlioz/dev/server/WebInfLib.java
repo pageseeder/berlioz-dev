@@ -81,20 +81,19 @@ final class WebInfLib {
     List<String> extra = new ArrayList<>();
     List<String> sameName = new ArrayList<>();
     for (String entry : classpath) {
-      if (entry.isBlank()) continue;
-      Path path = Path.of(entry);
-      if (!Files.exists(path)) continue;
-      if (!Files.isRegularFile(path) || !key(path).endsWith(".jar")) {
+      Path path = entry.isBlank() ? null : Path.of(entry);
+      if (path == null || !Files.exists(path)) continue;
+      if (!isJar(path)) {
         extra.add(entry);
-        continue;
-      }
-      String other = taken.putIfAbsent(key(path), entry);
-      if (other == null) {
-        Path target = lib.resolve(path.getFileName().toString());
-        link(path, target);
-        jars.add(target);
       } else {
-        sameName.add("  " + entry + "\n    (same name as " + other + ")");
+        String other = taken.putIfAbsent(key(path), entry);
+        if (other == null) {
+          Path target = lib.resolve(path.getFileName().toString());
+          link(path, target);
+          jars.add(target);
+        } else {
+          sameName.add("  " + entry + "\n    (same name as " + other + ")");
+        }
       }
     }
     if (!sameName.isEmpty()) {
@@ -140,11 +139,15 @@ final class WebInfLib {
     if (!Files.isDirectory(dir)) return jars;
     try (DirectoryStream<Path> files = Files.newDirectoryStream(dir)) {
       for (Path file : files) {
-        if (Files.isRegularFile(file) && key(file).endsWith(".jar")) jars.add(file);
+        if (isJar(file)) jars.add(file);
       }
     }
     jars.sort(null);
     return jars;
+  }
+
+  private static boolean isJar(Path path) {
+    return Files.isRegularFile(path) && key(path).endsWith(".jar");
   }
 
   /** Names are compared ignoring case, as file names are on macOS and Windows by default. */
@@ -175,30 +178,35 @@ final class WebInfLib {
       try (ZipFile zip = new ZipFile(jar.toFile())) {
         Enumeration<? extends ZipEntry> entries = zip.entries();
         while (entries.hasMoreElements()) {
-          String name = entries.nextElement().getName();
-          if (!name.endsWith(".class") || name.startsWith("META-INF/") || name.endsWith("module-info.class")) continue;
-          Path owner = owners.putIfAbsent(name, jar);
-          if (owner == null || owner.equals(jar)) continue;
-          Object[] pair = pairs.computeIfAbsent(owner.getFileName() + "\n" + jar.getFileName(),
-              k -> new Object[] {0, name.substring(0, name.length() - 6).replace('/', '.')});
-          pair[0] = (Integer) pair[0] + 1;
+          addOverlap(entries.nextElement().getName(), jar, owners, pairs);
         }
       } catch (IOException ex) {
         // not a valid jar: Jetty reports it
       }
     }
-    if (pairs.isEmpty()) return null;
+    return pairs.isEmpty() ? null : overlapsWarning(pairs);
+  }
+
+  /** Records the class entry for the jar, counting it for the pair if another jar has it already. */
+  private static void addOverlap(String name, Path jar, Map<String, Path> owners, Map<String, Object[]> pairs) {
+    if (!name.endsWith(".class") || name.startsWith("META-INF/") || name.endsWith("module-info.class")) return;
+    Path owner = owners.putIfAbsent(name, jar);
+    if (owner == null || owner.equals(jar)) return;
+    Object[] pair = pairs.computeIfAbsent(owner.getFileName() + "\n" + jar.getFileName(),
+        k -> new Object[] {0, name.substring(0, name.length() - 6).replace('/', '.')});
+    pair[0] = (Integer) pair[0] + 1;
+  }
+
+  private static String overlapsWarning(Map<String, Object[]> pairs) {
     StringBuilder warning = new StringBuilder("Libraries with classes in common:\n");
-    int listed = 0;
-    for (Map.Entry<String, Object[]> pair : pairs.entrySet()) {
-      if (listed++ == MAX_OVERLAPS) {
-        warning.append("  and ").append(pairs.size() - MAX_OVERLAPS).append(" more pairs\n");
-        break;
-      }
+    pairs.entrySet().stream().limit(MAX_OVERLAPS).forEach(pair -> {
       String[] names = pair.getKey().split("\n");
       int count = (Integer) pair.getValue()[0];
       warning.append("  ").append(names[0]).append(" and ").append(names[1]).append(": ").append(count)
           .append(count == 1 ? " class: " : " classes, e.g. ").append(pair.getValue()[1]).append('\n');
+    });
+    if (pairs.size() > MAX_OVERLAPS) {
+      warning.append("  and ").append(pairs.size() - MAX_OVERLAPS).append(" more pairs\n");
     }
     warning.append("  Which copy is used depends on the order Jetty loads the jars in (by file name, as in")
         .append(" production), so it can change when a version changes. Unless they are meant to overlap,")
