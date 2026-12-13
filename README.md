@@ -68,7 +68,7 @@ to Maven Central, which must be in the app's repositories. Apply the plugin:
 
 ```kotlin
 plugins {
-  id("org.pageseeder.berlioz-dev") version "0.6.0"
+  id("org.pageseeder.berlioz-dev") version "0.7.0"
 }
 ```
 

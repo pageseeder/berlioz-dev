@@ -8,6 +8,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-13
+
 ### Added
 
 - Colors in the console: the launcher prints the "started" block in green with the URLs in bold,
@@ -26,6 +28,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `berliozDev.console` (`normal` by default, `quiet`, `verbose` or `legacy`) sets how much Berlioz
   0.14.8 and later report at startup and shutdown, passed as `-Dberlioz.console`; older versions of
   Berlioz ignore it.
+
+### Changed
+
+- Port warnings look for `lsof` in the system directories (`/usr/sbin`, `/usr/bin`, `/sbin`, `/bin`)
+  rather than on the `PATH`; where it is installed elsewhere (e.g. NixOS), they no longer name the
+  process holding the port.
 
 ## [0.6.0] - 2026-12-11
 
@@ -131,7 +139,8 @@ Initial release, replacing Gretty.
 - Port checks before the server starts and after it stops, naming the process that holds a port.
 - Configuration cache support, and a clear error on Gradle versions older than 8.5.
 
-[Unreleased]: ../../compare/v0.6.0...HEAD
+[Unreleased]: ../../compare/v0.7.0...HEAD
+[0.7.0]: ../../compare/v0.6.0...v0.7.0
 [0.6.0]: ../../compare/v0.5.0...v0.6.0
 [0.5.0]: ../../compare/v0.4.0...v0.5.0
 [0.4.0]: ../../compare/v0.3.0...v0.4.0
