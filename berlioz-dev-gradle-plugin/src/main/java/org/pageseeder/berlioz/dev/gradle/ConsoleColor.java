@@ -30,6 +30,11 @@ public abstract class ConsoleColor {
   /** The setting value for plain output. */
   static final String NEVER = "never";
 
+  /** Lavender, the 256-color code Berlioz uses for names and values in its startup report. */
+  private static final String CODE = "\u001B[38;5;147m";
+
+  private static final String RESET = "\u001B[0m";
+
   /** The values of {@link BerliozDevExtension#getColor()}. */
   static final List<String> VALUES = List.of("auto", ALWAYS, NEVER);
 
@@ -64,6 +69,18 @@ public abstract class ConsoleColor {
   public String resolve() {
     return resolve(getSetting().get(), getNoColor().getOrNull(), getTerm().getOrNull(),
         getStartParameter().getConsoleOutput().name());
+  }
+
+  /**
+   * Styles a name or value, such as an environment variable name, as Berlioz does in its startup
+   * report; paths are left plain, to keep long lines readable.
+   *
+   * @param text    the name or value
+   * @param colored whether colors are on ({@link #resolve()} is {@code always})
+   * @return the text, in lavender if colored
+   */
+  static String code(String text, boolean colored) {
+    return colored ? CODE + text + RESET : text;
   }
 
   /**

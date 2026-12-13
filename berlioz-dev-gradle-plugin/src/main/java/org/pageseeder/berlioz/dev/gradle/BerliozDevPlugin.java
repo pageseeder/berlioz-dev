@@ -197,7 +197,8 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
       task.setWorkingDir(project.getProjectDir());
       // Lets the launcher stop when ENTER is pressed
       task.doFirst(new StopLineInput.Apply());
-      task.doFirst(new LoadEnvAction(extension.getEnv(), extension.getRequiredEnv()));
+      ConsoleColor color = consoleColor(project, extension);
+      task.doFirst(new LoadEnvAction(extension.getEnv(), extension.getRequiredEnv(), color));
 
       // Before forking the server JVM (doFirst prepends, so this runs first), and once it has exited
       Provider<Integer> httpsPort = httpsPort(project, extension);
@@ -210,7 +211,6 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
       task.doLast(new CheckPortsAction(extension.getHttpPort(), httpsPort, debugPort,
           CheckPortsAction.When.AFTER_STOP));
 
-      ConsoleColor color = consoleColor(project, extension);
       task.getJvmArgumentProviders().add(jvmArguments(project, extension, color));
       task.getArgumentProviders().add(serverArguments(context, name, mode, httpsPort, color));
 
@@ -232,7 +232,7 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
         : project.getProviders().provider(() -> null));
   }
 
-  /** Resolved when the arguments are computed (see ConsoleColor), for the launcher and the web application. */
+  /** Resolved when the task runs (see ConsoleColor), for the launcher, the web application and the .env message. */
   private static ConsoleColor consoleColor(Project project, BerliozDevExtension extension) {
     ConsoleColor color = project.getObjects().newInstance(ConsoleColor.class);
     color.getSetting().set(extension.getColor());

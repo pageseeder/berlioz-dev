@@ -15,9 +15,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Colors in the console: the launcher prints the "started" block in green with the URLs in bold,
   details in gray, warnings (its own and Jetty's, with or without a Jetty log file) in yellow and
   errors in red, so that they stand out in a terminal and in IntelliJ, where they no longer all look
-  like stderr's red. A failure to start is reported as an `[ERROR]` line (it used to say `[WARNING]`
-  for a port in use, and other failures were a bare stack trace), followed by the processes holding
-  the port, or by the stack trace in gray when the failure is unexpected. Warnings and
+  like stderr's red; the plugin shows the variable names loaded from the `.env` file in lavender,
+  as Berlioz shows names and values in its startup report. A failure to start is reported as an
+  `[ERROR]` line (it used to say `[WARNING]` for a port in use, and other failures were a bare stack
+  trace), followed by the processes holding the port, or by the stack trace in gray when the failure
+  is unexpected. Warnings and
   errors stay on standard error; the Jetty log file stays plain. `berliozDev.color` (`auto` by
   default, `always` or `never`) decides: `auto` turns colors off when `NO_COLOR` is set and not
   empty, when `TERM` is `dumb` or with `--console=plain`, and on otherwise. The decision is passed

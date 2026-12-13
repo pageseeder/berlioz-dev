@@ -487,8 +487,9 @@ berliozDev {
 
 The decision is passed to the launcher (`--color=always|never`) and to the web application as the
 `berlioz.color` system property (`always` or `never`), set before `jvmArgs`, which can override it.
-Only the 16 basic ANSI colors are used, so that terminal themes can adjust them, and each line is
-reset at its end:
+The basic ANSI colors are used, so that terminal themes can adjust them, except lavender
+(256-color `38;5;147`), which matches the names and values in Berlioz's startup report; each line
+is reset at its end:
 
 | Role | Style | Launcher | Berlioz banner | Logback |
 |---|---|---|---|---|
@@ -496,6 +497,7 @@ reset at its end:
 | link | bold | URLs printed at startup | – | – |
 | warning | yellow | `[WARNING] …`, Jetty `WARN` lines | `(!) …` | `%highlight`: red |
 | error | red | failure to start, Jetty `ERROR` lines | `… FAIL ---` | `%highlight`: bold red |
+| code | lavender | variable names in "Loaded … environment variable(s) from …" | names and values in the startup report | – |
 | detail | bright black (gray) | `Synced …`, `Libraries:`, `Jetty logs:` and other details | `[BERLIOZ_INIT]`/`[BERLIOZ_STOP]` prefix | `%gray(%logger)` |
 | info | default | other lines | other lines | `%highlight`: INFO blue |
 

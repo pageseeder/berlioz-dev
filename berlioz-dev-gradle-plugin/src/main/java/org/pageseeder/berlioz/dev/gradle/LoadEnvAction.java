@@ -21,7 +21,8 @@ import org.gradle.api.tasks.JavaExec;
  * warns about required variables that are not set.
  *
  * <p>Variables already set in the environment take precedence over the file, and blank values
- * in the file are ignored. Values are never logged.
+ * in the file are ignored. Values are never logged; names are shown in lavender when the console
+ * is colored, as Berlioz shows names and values in its startup report.
  *
  * <p>A class rather than a lambda, so that the task can be stored in the configuration cache;
  * the file is read when the task runs, so changes apply on the next start.
@@ -32,9 +33,12 @@ final class LoadEnvAction implements Action<Task> {
 
   private final Provider<List<String>> required;
 
-  LoadEnvAction(Provider<RegularFile> envFile, Provider<List<String>> required) {
+  private final ConsoleColor color;
+
+  LoadEnvAction(Provider<RegularFile> envFile, Provider<List<String>> required, ConsoleColor color) {
     this.envFile = envFile;
     this.required = required;
+    this.color = color;
   }
 
   @Override
@@ -43,7 +47,7 @@ final class LoadEnvAction implements Action<Task> {
     Logger logger = task.getLogger();
     File file = this.envFile.isPresent() ? this.envFile.get().getAsFile() : null;
     if (file != null && file.isFile()) {
-      load(exec, file, logger);
+      load(exec, file, logger, ConsoleColor.ALWAYS.equals(this.color.resolve()));
     } else if (file != null) {
       logger.info("Environment file {} not found", file);
     }
@@ -51,7 +55,7 @@ final class LoadEnvAction implements Action<Task> {
   }
 
   /** Sets the variables of the file that are not already set in the environment. */
-  private static void load(JavaExec exec, File file, Logger logger) {
+  private static void load(JavaExec exec, File file, Logger logger, boolean colored) {
     Map<String, String> values;
     try {
       values = DotEnv.parse(Files.readString(file.toPath(), StandardCharsets.UTF_8), file.getName());
@@ -70,10 +74,20 @@ final class LoadEnvAction implements Action<Task> {
       }
     }
     logger.lifecycle("Loaded {} environment variable(s) from {}{}", loaded.size(), file,
-        loaded.isEmpty() ? "" : ": " + String.join(", ", loaded));
+        loaded.isEmpty() ? "" : ": " + names(loaded, colored));
     if (!overridden.isEmpty()) {
-      logger.lifecycle("Kept from the current environment: {}", String.join(", ", overridden));
+      logger.lifecycle("Kept from the current environment: {}", names(overridden, colored));
     }
+  }
+
+  /** The names separated by commas, each in lavender if colored. */
+  static String names(List<String> names, boolean colored) {
+    StringBuilder out = new StringBuilder();
+    for (String name : names) {
+      if (out.length() > 0) out.append(", ");
+      out.append(ConsoleColor.code(name, colored));
+    }
+    return out.toString();
   }
 
   /** Warns about the required variables that are not set. */
