@@ -81,20 +81,20 @@ final class WebInfLib {
     List<String> extra = new ArrayList<>();
     List<String> sameName = new ArrayList<>();
     for (String entry : classpath) {
-      Path path = entry.isBlank() ? null : Path.of(entry);
-      if (path == null || !Files.exists(path)) continue;
+      Path path = existingPath(entry);
+      if (path == null) continue;
       if (!isJar(path)) {
         extra.add(entry);
-        continue;
+      } else {
+        String other = taken.putIfAbsent(key(path), entry);
+        if (other == null) {
+          Path target = lib.resolve(path.getFileName().toString());
+          link(path, target);
+          jars.add(target);
+        } else {
+          sameName.add("  " + entry + "\n    (same name as " + other + ")");
+        }
       }
-      String other = taken.putIfAbsent(key(path), entry);
-      if (other != null) {
-        sameName.add("  " + entry + "\n    (same name as " + other + ")");
-        continue;
-      }
-      Path target = lib.resolve(path.getFileName().toString());
-      link(path, target);
-      jars.add(target);
     }
     if (!sameName.isEmpty()) {
       warnings.add("Libraries left out of WEB-INF/lib, because another jar has the same file name (ignoring case):\n"
@@ -113,6 +113,13 @@ final class WebInfLib {
   /** Converts a platform classpath to a list of entries. */
   static List<String> split(String classpath) {
     return List.of(classpath.split(File.pathSeparator));
+  }
+
+  /** The path of a classpath entry, or {@code null} if it is blank or does not exist. */
+  private static Path existingPath(String entry) {
+    if (entry.isBlank()) return null;
+    Path path = Path.of(entry);
+    return Files.exists(path) ? path : null;
   }
 
   /**
