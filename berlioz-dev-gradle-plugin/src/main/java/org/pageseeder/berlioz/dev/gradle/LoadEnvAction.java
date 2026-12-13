@@ -85,7 +85,7 @@ final class LoadEnvAction implements Action<Task> {
   static String names(List<String> names, boolean colored) {
     StringBuilder out = new StringBuilder();
     for (String name : names) {
-      if (out.length() > 0) out.append(", ");
+      if (!out.isEmpty()) out.append(", ");
       out.append(ConsoleColor.code(name, colored));
     }
     return out.toString();

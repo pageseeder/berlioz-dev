@@ -41,6 +41,7 @@ final class CheckPortsAction implements Action<Task> {
   }
 
   @Override
+  @SuppressWarnings("java:S2629") // Warnings only when a port is busy, after Ports.owners (lsof): formatting is negligible
   public void execute(Task task) {
     boolean colored = ConsoleColor.ALWAYS.equals(this.color.resolve());
     Map<String, Integer> ports = new LinkedHashMap<>();
