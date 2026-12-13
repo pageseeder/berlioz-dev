@@ -124,8 +124,11 @@ public final class DevServer {
    */
   private static final Duration LINGERING_THREADS_GRACE = Duration.ofSeconds(2);
 
+  /** The Jetty module for annotations: a jar the plugin adds, enabled by Jetty through its ServiceLoader. */
+  private static final String MODULE_ANNOTATIONS = "ee8-annotations";
+
   /** The optional Jetty modules (the plugin's JettyModule). */
-  private static final List<String> KNOWN_MODULES = List.of("ee8-annotations", "forwarded", "requestlog",
+  private static final List<String> KNOWN_MODULES = List.of(MODULE_ANNOTATIONS, "forwarded", "requestlog",
       "session-store-file");
 
   private final Options options;
@@ -279,8 +282,8 @@ public final class DevServer {
     if (modules.contains("forwarded")) http.addCustomizer(new ForwardedRequestCustomizer());
     if (modules.contains("requestlog")) configureRequestLog();
     configureSessions();
-    if (modules.contains("ee8-annotations") && !isPresent("org.eclipse.jetty.ee8.annotations.AnnotationConfiguration")) {
-      Console.warn("Jetty module " + Console.code("ee8-annotations") + ": " + Console.code("jetty-ee8-annotations")
+    if (modules.contains(MODULE_ANNOTATIONS) && !isPresent("org.eclipse.jetty.ee8.annotations.AnnotationConfiguration")) {
+      Console.warn("Jetty module " + Console.code(MODULE_ANNOTATIONS) + ": " + Console.code("jetty-ee8-annotations")
           + " is not on the classpath");
     }
     addConnector(httpPort, new HttpConnectionFactory(http));

@@ -32,6 +32,12 @@ final class WebDefaults {
   /** The name of the default servlet in {@code webdefault-ee8.xml}. */
   private static final String DEFAULT_SERVLET = "default";
 
+  /** The parameter of the default servlet that allows directory listings. */
+  private static final String DIR_ALLOWED = "dirAllowed";
+
+  /** The parameter of the default servlet that lets servlets serve welcome files. */
+  private static final String WELCOME_SERVLETS = "welcomeServlets";
+
   private WebDefaults() {
   }
 
@@ -56,17 +62,17 @@ final class WebDefaults {
     ServletHolder defaultServlet = handler.getServlet(DEFAULT_SERVLET);
     // An application may replace the default servlet with its own: its parameters then mean something else
     if (defaultServlet == null || !DefaultServlet.class.getName().equals(defaultServlet.getClassName())) return;
-    String dirAllowed = parameter(context, defaultServlet, "dirAllowed");
+    String dirAllowed = parameter(context, defaultServlet, DIR_ALLOWED);
     if (isTrue(dirAllowed, true)) {
-      issues.add(Console.code("dirAllowed") + " is " + Console.code(display(dirAllowed, "true"))
+      issues.add(Console.code(DIR_ALLOWED) + " is " + Console.code(display(dirAllowed, "true"))
           + ": directories without a welcome file are listed; set the context parameter "
-          + Console.code(DEFAULT_SERVLET_PARAMETER + "dirAllowed") + " to " + Console.code("false"));
+          + Console.code(DEFAULT_SERVLET_PARAMETER + DIR_ALLOWED) + " to " + Console.code("false"));
     }
-    String welcomeServlets = parameter(context, defaultServlet, "welcomeServlets");
+    String welcomeServlets = parameter(context, defaultServlet, WELCOME_SERVLETS);
     if (!"exact".equals(welcomeServlets) && !isTrue(welcomeServlets, false)) {
-      issues.add(Console.code("welcomeServlets") + " is " + Console.code(display(welcomeServlets, "false"))
+      issues.add(Console.code(WELCOME_SERVLETS) + " is " + Console.code(display(welcomeServlets, "false"))
           + ": welcome files served by a servlet (e.g. home.html) are not found; set the context parameter "
-          + Console.code(DEFAULT_SERVLET_PARAMETER + "welcomeServlets") + " to " + Console.code("true"));
+          + Console.code(DEFAULT_SERVLET_PARAMETER + WELCOME_SERVLETS) + " to " + Console.code("true"));
     }
   }
 
