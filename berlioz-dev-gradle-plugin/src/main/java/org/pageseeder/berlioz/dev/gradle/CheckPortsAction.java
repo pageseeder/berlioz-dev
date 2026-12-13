@@ -29,19 +29,24 @@ final class CheckPortsAction implements Action<Task> {
 
   private final When when;
 
-  CheckPortsAction(Provider<Integer> httpPort, Provider<Integer> httpsPort, Provider<Integer> debugPort, When when) {
+  private final ConsoleColor color;
+
+  CheckPortsAction(Provider<Integer> httpPort, Provider<Integer> httpsPort, Provider<Integer> debugPort, When when,
+                   ConsoleColor color) {
     this.httpPort = httpPort;
     this.httpsPort = httpsPort;
     this.debugPort = debugPort;
     this.when = when;
+    this.color = color;
   }
 
   @Override
   public void execute(Task task) {
+    boolean colored = ConsoleColor.ALWAYS.equals(this.color.resolve());
     Map<String, Integer> ports = new LinkedHashMap<>();
-    if (this.httpPort.isPresent()) ports.put("HTTP, berliozDev { httpPort }", this.httpPort.get());
-    if (this.httpsPort.isPresent()) ports.put("HTTPS, berliozDev { httpsPort }", this.httpsPort.get());
-    if (this.debugPort.isPresent()) ports.put("debugger, berliozDev { debugPort }", this.debugPort.get());
+    if (this.httpPort.isPresent()) ports.put(label("HTTP", "httpPort", colored), this.httpPort.get());
+    if (this.httpsPort.isPresent()) ports.put(label("HTTPS", "httpsPort", colored), this.httpsPort.get());
+    if (this.debugPort.isPresent()) ports.put(label("debugger", "debugPort", colored), this.debugPort.get());
 
     Logger logger = task.getLogger();
     List<String> busy = new ArrayList<>();
@@ -57,24 +62,25 @@ final class CheckPortsAction implements Action<Task> {
 
     if (this.when == When.BEFORE_START) {
       if (busy.isEmpty()) return;
-      logger.warn("""
-
-          [WARNING] Unable to start the Berlioz dev server: port(s) already in use:{}
-          Stop the process(es) holding them, or use other ports.
-          """, message);
+      logger.warn("\n{}\n", ConsoleColor.warning("""
+          [WARNING] Unable to start the Berlioz dev server: port(s) already in use:%s
+          Stop the process(es) holding them, or use other ports.""".formatted(message), colored));
       throw new GradleException("Port(s) already in use: " + String.join(", ", busy));
     }
 
     if (busy.isEmpty()) {
-      logger.lifecycle("Berlioz dev server stopped; port(s) {} released.", ports.values());
+      logger.lifecycle(ConsoleColor.detail("Berlioz dev server stopped; port(s) " + ports.values() + " released.", colored));
     } else {
-      logger.warn("""
-
-          [WARNING] The Berlioz dev server stopped but port(s) are still in use:{}
+      logger.warn("\n{}\n", ConsoleColor.warning("""
+          [WARNING] The Berlioz dev server stopped but port(s) are still in use:%s
           Another process may have taken them, or the server may still be running: stop it before the next run \
-          (e.g. kill <pid>).
-          """, message);
+          (e.g. kill <pid>).""".formatted(message), colored));
     }
+  }
+
+  /** The port's label, with the name of its setting in lavender if colored. */
+  private static String label(String name, String setting, boolean colored) {
+    return name + ", " + ConsoleColor.code("berliozDev { " + setting + " }", colored);
   }
 
 }

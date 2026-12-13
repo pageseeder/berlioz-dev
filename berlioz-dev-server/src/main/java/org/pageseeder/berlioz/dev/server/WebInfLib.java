@@ -209,8 +209,9 @@ final class WebInfLib {
     pairs.entrySet().stream().limit(MAX_OVERLAPS).forEach(pair -> {
       String[] names = pair.getKey().split("\n");
       int count = (Integer) pair.getValue()[0];
-      warning.append("  ").append(names[0]).append(" and ").append(names[1]).append(": ").append(count)
-          .append(count == 1 ? " class: " : " classes, e.g. ").append(pair.getValue()[1]).append('\n');
+      warning.append("  ").append(Console.code(names[0])).append(" and ").append(Console.code(names[1]))
+          .append(": ").append(count).append(count == 1 ? " class: " : " classes, e.g. ")
+          .append(Console.code(pair.getValue()[1])).append('\n');
     });
     if (pairs.size() > MAX_OVERLAPS) {
       warning.append("  and ").append(pairs.size() - MAX_OVERLAPS).append(" more pairs\n");

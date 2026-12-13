@@ -65,7 +65,7 @@ final class LingeringThreads {
     for (Thread thread : threads) {
       StackTraceElement[] trace = traces.getOrDefault(thread, thread.getStackTrace());
       idleExecutor |= isIdleExecutor(trace);
-      message.append("  \"").append(thread.getName()).append('"');
+      message.append("  ").append(Console.code("\"" + thread.getName() + '"'));
       if (isFromWebapp(thread, webapp)) message.append(" (started by the web application)");
       message.append(where(trace)).append('\n');
     }

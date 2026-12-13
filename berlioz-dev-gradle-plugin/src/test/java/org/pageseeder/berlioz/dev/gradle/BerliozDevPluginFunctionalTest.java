@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -352,6 +354,49 @@ class BerliozDevPluginFunctionalTest {
     String failure = runner(gradleVersion, "printArgs").buildAndFail().getOutput();
     assertTrue(failure.contains("Unsupported value 'loud' for berliozDev.console: expected quiet, normal, verbose, legacy"),
         failure);
+  }
+
+  @ParameterizedTest(name = "Gradle {0}")
+  @MethodSource("gradleVersions")
+  void colorsPluginMessages(String gradleVersion) throws IOException {
+    Files.createDirectories(projectDir.resolve("src/main/webapp"));
+    Files.writeString(projectDir.resolve("settings.gradle.kts"), "rootProject.name = \"sample\"\n");
+    Files.writeString(projectDir.resolve(".env"), "FOO=bar\n");
+    String lavender = "\u001B[38;5;147m";
+    String yellow = "\u001B[33m";
+    String reset = "\u001B[0m";
+    try (ServerSocket held = new ServerSocket()) {
+      held.bind(new InetSocketAddress(0));
+      int port = held.getLocalPort();
+      // Fails right after the plugin's actions, without starting a server
+      Files.writeString(projectDir.resolve("build.gradle.kts"), String.join("\n",
+          "plugins { id(\"org.pageseeder.berlioz-dev\") }",
+          "berliozDev {",
+          "  color.set(\"always\")",
+          "  httpPort.set(" + port + ")",
+          "  env.set(layout.projectDirectory.file(\".env\"))",
+          "  requiredEnv.add(\"MISSING_VAR\")",
+          "}",
+          "tasks.named<JavaExec>(\"appRun\") {",
+          "  classpath = files()",
+          "  mainClass.set(\"does.not.Exist\")",
+          "}",
+          ""));
+
+      // The port is held: the check fails before anything else
+      String output = runner(gradleVersion, "appRun", "--configuration-cache").buildAndFail().getOutput();
+      assertTrue(output.contains(yellow + "[WARNING] Unable to start the Berlioz dev server: port(s) already in use:"
+          + reset), output);
+      assertTrue(output.contains(yellow + "  " + port + " (HTTP, " + lavender + "berliozDev { httpPort }" + reset
+          + yellow + ")"), output);
+
+      held.close();
+      output = runner(gradleVersion, "appRun", "--configuration-cache").buildAndFail().getOutput();
+      assertTrue(output.contains("Loaded 1 environment variable(s) from " + projectDir.toRealPath().resolve(".env")
+          + ": " + lavender + "FOO" + reset), output);
+      assertTrue(output.contains(yellow + "[WARNING] Missing environment variable(s): " + lavender + "MISSING_VAR"
+          + reset + yellow + reset), output);
+    }
   }
 
   /** Runs {@code printArgs} with the configuration cache and returns its output without escape codes. */

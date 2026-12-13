@@ -33,6 +33,10 @@ public abstract class ConsoleColor {
   /** Lavender, the 256-color code Berlioz uses for names and values in its startup report. */
   private static final String CODE = "\u001B[38;5;147m";
 
+  private static final String YELLOW = "\u001B[33m";
+
+  private static final String GRAY = "\u001B[90m";
+
   private static final String RESET = "\u001B[0m";
 
   /** The values of {@link BerliozDevExtension#getColor()}. */
@@ -80,7 +84,34 @@ public abstract class ConsoleColor {
    * @return the text, in lavender if colored
    */
   static String code(String text, boolean colored) {
-    return colored ? CODE + text + RESET : text;
+    return style(CODE, text, colored);
+  }
+
+  /** {@return the text in yellow if colored, as the launcher shows its warnings} */
+  static String warning(String text, boolean colored) {
+    return style(YELLOW, text, colored);
+  }
+
+  /** {@return the text in gray (bright black) if colored, as the launcher shows details} */
+  static String detail(String text, boolean colored) {
+    return style(GRAY, text, colored);
+  }
+
+  /**
+   * Wraps each line of the text in the given SGR code and a reset, leaving line breaks (and empty
+   * lines) outside any style, as the launcher's {@code Console.style} does: Gradle and IntelliJ
+   * split the output into lines. A reset inside a line, after a {@link #code(String, boolean) name},
+   * is followed by the code again, so the rest of the line keeps its style.
+   */
+  static String style(String code, String text, boolean colored) {
+    if (!colored || text.isEmpty()) return text;
+    StringBuilder styled = new StringBuilder(text.length() + 16);
+    String[] lines = text.split("\n", -1);
+    for (int i = 0; i < lines.length; i++) {
+      if (i > 0) styled.append('\n');
+      if (!lines[i].isEmpty()) styled.append(code).append(lines[i].replace(RESET, RESET + code)).append(RESET);
+    }
+    return styled.toString();
   }
 
   /**

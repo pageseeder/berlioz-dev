@@ -487,19 +487,22 @@ berliozDev {
 
 The decision is passed to the launcher (`--color=always|never`) and to the web application as the
 `berlioz.color` system property (`always` or `never`), set before `jvmArgs`, which can override it.
-The basic ANSI colors are used, so that terminal themes can adjust them, except lavender
-(256-color `38;5;147`), which matches the names and values in Berlioz's startup report; each line
-is reset at its end:
+The colors are Berlioz's, so the whole console reads as one system: the basic ANSI colors, which
+terminal themes can adjust, bright green, and lavender (256-color `38;5;147`) for names and values,
+such as a variable, setting, Jetty module or thread name (paths stay plain). Each line is reset at
+its end:
 
-| Role | Style | Launcher | Berlioz banner | Logback |
+| Role | Style | berlioz-dev (plugin and launcher) | Berlioz startup report | Logback |
 |---|---|---|---|---|
-| success | green | "Berlioz dev server started:" | `Done!`, `… OK ---` | – |
+| success | bright green | "Berlioz dev server started:" | `OK` (`✓`) sections, `Done!` | – |
 | link | bold | URLs printed at startup | – | – |
-| warning | yellow | `[WARNING] …`, Jetty `WARN` lines | `(!) …` | `%highlight`: red |
-| error | red | failure to start, Jetty `ERROR` lines | `… FAIL ---` | `%highlight`: bold red |
-| code | lavender | variable names in "Loaded … environment variable(s) from …" | names and values in the startup report | – |
-| detail | bright black (gray) | `Synced …`, `Libraries:`, `Jetty logs:` and other details | `[BERLIOZ_INIT]`/`[BERLIOZ_STOP]` prefix | `%gray(%logger)` |
-| info | default | other lines | other lines | `%highlight`: INFO blue |
+| warning | yellow | `[WARNING] …`, Jetty `WARN` lines | `WARN` (`!`) sections | `%highlight`: red |
+| error | red | failure to start, Jetty `ERROR` lines | `FAIL` (`✗`) sections | `%highlight`: bold red |
+| code | lavender | names in messages, e.g. the variables loaded from `.env`, Jetty modules | names and values | – |
+| detail | bright black (gray) | `Synced …`, `Libraries:`, `Jetty logs:`, "Berlioz dev server stopped; …" | `[BERLIOZ_INIT]`/`[BERLIOZ_STOP]` prefix | `%gray(%logger)` |
+| info | default (Berlioz: bright cyan) | other lines | `INFO` (`i`) sections | `%highlight`: INFO blue |
+
+Berlioz also shows its `Starting Berlioz` and `Stopping Berlioz` titles in bold pink (256-color).
 
 The Jetty log file never contains escape codes: only the copy of its warnings and errors on the
 console is colored. Logback's `%highlight` shows warnings in red rather than yellow; matching the

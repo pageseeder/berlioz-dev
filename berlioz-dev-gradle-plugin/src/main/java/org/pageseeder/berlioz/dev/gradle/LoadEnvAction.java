@@ -46,12 +46,13 @@ final class LoadEnvAction implements Action<Task> {
     JavaExec exec = (JavaExec) task;
     Logger logger = task.getLogger();
     File file = this.envFile.isPresent() ? this.envFile.get().getAsFile() : null;
+    boolean colored = ConsoleColor.ALWAYS.equals(this.color.resolve());
     if (file != null && file.isFile()) {
-      load(exec, file, logger, ConsoleColor.ALWAYS.equals(this.color.resolve()));
+      load(exec, file, logger, colored);
     } else if (file != null) {
       logger.info("Environment file {} not found", file);
     }
-    warnMissing(exec, file, logger);
+    warnMissing(exec, file, logger, colored);
   }
 
   /** Sets the variables of the file that are not already set in the environment. */
@@ -91,13 +92,14 @@ final class LoadEnvAction implements Action<Task> {
   }
 
   /** Warns about the required variables that are not set. */
-  private void warnMissing(JavaExec exec, File file, Logger logger) {
+  private void warnMissing(JavaExec exec, File file, Logger logger, boolean colored) {
     List<String> missing = new ArrayList<>();
     for (String name : this.required.get()) {
       if (!isSet(exec.getEnvironment().get(name))) missing.add(name);
     }
     if (!missing.isEmpty() && logger.isWarnEnabled()) {
-      logger.warn("\n[WARNING] Missing environment variable(s): {}\n{}\n", String.join(", ", missing), hint(file));
+      String warning = "[WARNING] Missing environment variable(s): " + names(missing, colored) + "\n" + hint(file);
+      logger.warn("\n{}\n", ConsoleColor.warning(warning, colored));
     }
   }
 

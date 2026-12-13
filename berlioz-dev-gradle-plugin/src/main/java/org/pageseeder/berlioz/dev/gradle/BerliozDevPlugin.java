@@ -207,9 +207,9 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
           ? extension.getDebugPort()
           : project.getProviders().provider(() -> null);
       task.doFirst(new CheckPortsAction(extension.getHttpPort(), httpsPort, debugPort,
-          CheckPortsAction.When.BEFORE_START));
+          CheckPortsAction.When.BEFORE_START, color));
       task.doLast(new CheckPortsAction(extension.getHttpPort(), httpsPort, debugPort,
-          CheckPortsAction.When.AFTER_STOP));
+          CheckPortsAction.When.AFTER_STOP, color));
 
       task.getJvmArgumentProviders().add(jvmArguments(project, extension, color));
       task.getArgumentProviders().add(serverArguments(context, name, mode, httpsPort, color));
@@ -232,7 +232,7 @@ public abstract class BerliozDevPlugin implements Plugin<Project> {
         : project.getProviders().provider(() -> null));
   }
 
-  /** Resolved when the task runs (see ConsoleColor), for the launcher, the web application and the .env message. */
+  /** Resolved when the task runs (see ConsoleColor), for the launcher, the web application and the plugin's messages. */
   private static ConsoleColor consoleColor(Project project, BerliozDevExtension extension) {
     ConsoleColor color = project.getObjects().newInstance(ConsoleColor.class);
     color.getSetting().set(extension.getColor());

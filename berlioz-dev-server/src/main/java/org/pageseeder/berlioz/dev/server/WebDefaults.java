@@ -58,14 +58,15 @@ final class WebDefaults {
     if (defaultServlet == null || !DefaultServlet.class.getName().equals(defaultServlet.getClassName())) return;
     String dirAllowed = parameter(context, defaultServlet, "dirAllowed");
     if (isTrue(dirAllowed, true)) {
-      issues.add("dirAllowed is " + display(dirAllowed, "true") + ": directories without a welcome file are"
-          + " listed; set the context parameter " + DEFAULT_SERVLET_PARAMETER + "dirAllowed to false");
+      issues.add(Console.code("dirAllowed") + " is " + Console.code(display(dirAllowed, "true"))
+          + ": directories without a welcome file are listed; set the context parameter "
+          + Console.code(DEFAULT_SERVLET_PARAMETER + "dirAllowed") + " to " + Console.code("false"));
     }
     String welcomeServlets = parameter(context, defaultServlet, "welcomeServlets");
     if (!"exact".equals(welcomeServlets) && !isTrue(welcomeServlets, false)) {
-      issues.add("welcomeServlets is " + display(welcomeServlets, "false") + ": welcome files served by a"
-          + " servlet (e.g. home.html) are not found; set the context parameter " + DEFAULT_SERVLET_PARAMETER
-          + "welcomeServlets to true");
+      issues.add(Console.code("welcomeServlets") + " is " + Console.code(display(welcomeServlets, "false"))
+          + ": welcome files served by a servlet (e.g. home.html) are not found; set the context parameter "
+          + Console.code(DEFAULT_SERVLET_PARAMETER + "welcomeServlets") + " to " + Console.code("true"));
     }
   }
 
@@ -77,9 +78,9 @@ final class WebDefaults {
       MatchedResource<ServletHandler.MappedServlet> matched = handler.getMatchedServlet("/berlioz-dev." + extension);
       String servlet = matched != null ? matched.getResource().getServletHolder().getName() : null;
       if (JSP_SERVLET.equals(servlet)) {
-        jsp.add("*." + extension);
+        jsp.add(Console.code("*." + extension));
       } else if (DEFAULT_SERVLET.equals(servlet)) {
-        source.add("*." + extension);
+        source.add(Console.code("*." + extension));
       }
     }
     if (!jsp.isEmpty()) {

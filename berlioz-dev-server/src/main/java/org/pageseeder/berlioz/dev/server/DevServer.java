@@ -280,7 +280,8 @@ public final class DevServer {
     if (modules.contains("requestlog")) configureRequestLog();
     configureSessions();
     if (modules.contains("ee8-annotations") && !isPresent("org.eclipse.jetty.ee8.annotations.AnnotationConfiguration")) {
-      Console.warn("Jetty module ee8-annotations: jetty-ee8-annotations is not on the classpath");
+      Console.warn("Jetty module " + Console.code("ee8-annotations") + ": " + Console.code("jetty-ee8-annotations")
+          + " is not on the classpath");
     }
     addConnector(httpPort, new HttpConnectionFactory(http));
     if (httpsPort != null) addHttpsConnector(http);
@@ -476,7 +477,9 @@ public final class DevServer {
       details.add("Libraries: " + webInfLib.jars().size() + " in " + webInfLib.root().resolve("WEB-INF").resolve("lib"));
     }
     if (war != null) details.add("WAR: " + war + " (rebuild and restart to apply changes)");
-    if (!modules.isEmpty()) details.add("Jetty modules: " + String.join(", ", modules));
+    if (!modules.isEmpty()) {
+      details.add("Jetty modules: " + String.join(", ", modules.stream().map(Console::code).toList()));
+    }
     if (jettyLog != null) details.add("Jetty logs: " + jettyLog + " (warnings and errors shown here too)");
     if (requestLog != null) details.add("Request log: " + requestLog);
     if (sessionStore != null) {

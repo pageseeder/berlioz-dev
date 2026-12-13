@@ -12,11 +12,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Colors in the console: the launcher prints the "started" block in green with the URLs in bold,
-  details in gray, warnings (its own and Jetty's, with or without a Jetty log file) in yellow and
-  errors in red, so that they stand out in a terminal and in IntelliJ, where they no longer all look
-  like stderr's red; the plugin shows the variable names loaded from the `.env` file in lavender,
-  as Berlioz shows names and values in its startup report. A failure to start is reported as an
+- Colors in the console, the same as Berlioz's: the launcher prints the "started" block in green
+  with the URLs in bold, details in gray, warnings (its own, the plugin's and Jetty's, with or
+  without a Jetty log file) in yellow and errors in red, so that they stand out in a terminal and in
+  IntelliJ, where they no longer all look like stderr's red. Names, such as the variables loaded from
+  the `.env` file or the Jetty modules, are in lavender, as in Berlioz's startup report. A failure to start is reported as an
   `[ERROR]` line (it used to say `[WARNING]` for a port in use, and other failures were a bare stack
   trace), followed by the processes holding the port, or by the stack trace in gray when the failure
   is unexpected. Warnings and

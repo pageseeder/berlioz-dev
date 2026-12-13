@@ -23,17 +23,26 @@ class ConsoleTest {
     assertEquals("x", Console.error("x"));
     assertEquals("x", Console.link("x"));
     assertEquals("x", Console.detail("x"));
+    assertEquals("forwarded", Console.code("forwarded"));
   }
 
   @Test
   void wrapsAndResetsWhenOn() {
     Console.setEnabled(true);
-    assertEquals("\u001B[32mstarted\u001B[0m", Console.success("started"));
+    assertEquals("\u001B[92mstarted\u001B[0m", Console.success("started"));
     assertEquals("\u001B[1mhttp://localhost:8080/\u001B[0m", Console.link("http://localhost:8080/"));
     assertEquals("\u001B[33m[WARNING] x\u001B[0m", Console.warning("[WARNING] x"));
     assertEquals("\u001B[31mx\u001B[0m", Console.error("x"));
     assertEquals("\u001B[90mx\u001B[0m", Console.detail("x"));
     assertEquals("", Console.warning(""));
+    assertEquals("\u001B[38;5;147mforwarded\u001B[0m", Console.code("forwarded"));
+  }
+
+  @Test
+  void resumesTheLineStyleAfterACode() {
+    Console.setEnabled(true);
+    assertEquals("\u001B[90mJetty modules: \u001B[38;5;147ma\u001B[0m\u001B[90m, \u001B[38;5;147mb\u001B[0m\u001B[90m\u001B[0m",
+        Console.detail("Jetty modules: " + Console.code("a") + ", " + Console.code("b")));
   }
 
   @Test

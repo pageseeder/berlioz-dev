@@ -35,6 +35,15 @@ class ConsoleColorTest {
   }
 
   @Test
+  void stylesEachLineAndResumesAfterACode() {
+    String warning = ConsoleColor.warning("\n[WARNING] Missing: " + ConsoleColor.code("A", true) + "\nSet them\n", true);
+    assertEquals("\n\u001B[33m[WARNING] Missing: \u001B[38;5;147mA\u001B[0m\u001B[33m\u001B[0m\n\u001B[33mSet them\u001B[0m\n",
+        warning);
+    assertEquals("\u001B[90mstopped\u001B[0m", ConsoleColor.detail("stopped", true));
+    assertEquals("a\nb", ConsoleColor.warning("a\nb", false));
+  }
+
+  @Test
   void rejectsOtherValues() {
     InvalidUserDataException ex = assertThrows(InvalidUserDataException.class,
         () -> ConsoleColor.resolve("yes", null, null, "Rich"));
