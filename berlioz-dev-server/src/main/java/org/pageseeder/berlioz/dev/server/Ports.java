@@ -8,6 +8,8 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -18,6 +20,12 @@ import java.util.concurrent.TimeUnit;
 final class Ports {
 
   private static final int CONNECT_TIMEOUT_MS = 200;
+
+  /**
+   * Where {@code lsof} is looked for: fixed system directories, not the {@code PATH}, which
+   * could point to a writable directory (macOS has it in /usr/sbin, Linux in /usr/bin or /usr/sbin).
+   */
+  private static final List<String> LSOF_LOCATIONS = List.of("/usr/sbin/lsof", "/usr/bin/lsof", "/sbin/lsof", "/bin/lsof");
 
   private Ports() {
   }
@@ -53,8 +61,10 @@ final class Ports {
   static List<String> owners(int port) {
     List<String> owners = new ArrayList<>();
     if (System.getProperty("os.name", "").toLowerCase().contains("windows")) return owners;
+    String lsof = lsof();
+    if (lsof == null) return owners;
     try {
-      Process process = new ProcessBuilder("lsof", "-nP", "-iTCP:" + port, "-sTCP:LISTEN", "-Fpc")
+      Process process = new ProcessBuilder(lsof, "-nP", "-iTCP:" + port, "-sTCP:LISTEN", "-Fpc")
           .redirectErrorStream(true).start();
       String pid = null;
       try (BufferedReader in = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
@@ -75,6 +85,16 @@ final class Ports {
       Thread.currentThread().interrupt();
     }
     return owners;
+  }
+
+  /**
+   * The absolute path of {@code lsof} in a fixed system directory; {@code null} when not found.
+   */
+  private static String lsof() {
+    for (String location : LSOF_LOCATIONS) {
+      if (Files.isExecutable(Path.of(location))) return location;
+    }
+    return null;
   }
 
 }
