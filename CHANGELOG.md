@@ -10,6 +10,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Colors in the console: the launcher prints the "started" block in green with the URLs in bold,
+  details in gray, warnings (its own and Jetty's, with or without a Jetty log file) in yellow and
+  errors in red, so that they stand out in a terminal and in IntelliJ, where they no longer all look
+  like stderr's red. A failure to start is reported as an `[ERROR]` line (it used to say `[WARNING]`
+  for a port in use, and other failures were a bare stack trace), followed by the processes holding
+  the port, or by the stack trace in gray when the failure is unexpected. Warnings and
+  errors stay on standard error; the Jetty log file stays plain. `berliozDev.color` (`auto` by
+  default, `always` or `never`) decides: `auto` turns colors off when `NO_COLOR` is set and not
+  empty, when `TERM` is `dumb` or with `--console=plain`, and on otherwise. The decision is passed
+  to the launcher as `--color=always|never` and to the web application as the `-Dberlioz.color`
+  system property, which Berlioz and the app's logging configuration (e.g. a `logback-local.xml`
+  pattern, see the user guide) can read.
+
+- `berliozDev.console` (`normal` by default, `quiet`, `verbose` or `legacy`) sets how much Berlioz
+  0.14.8 and later report at startup and shutdown, passed as `-Dberlioz.console`; older versions of
+  Berlioz ignore it.
+
+## [0.6.0] - 2026-12-11
+
+### Added
+
 - `berliozDev.persistentSessions` (off by default) keeps sessions across restarts, so that you stay
   logged in after restarting the server. They are saved in `build/berlioz-dev/sessions`, made private
   to the user where the file system supports it; a session that can no longer be read (e.g. the class of an attribute has changed) is
@@ -23,20 +44,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   servlets (`welcomeServlets`), and `*.jsp`-like requests going to Jetty's JSP servlet (500 instead of
   404) or to the default servlet (which serves the source of such a file). These settings come from
   the web application, so they are the same in production; the user guide shows how to set them.
-
-- Colors in the console: the launcher prints the "started" block in green with the URLs in bold,
-  details in gray, warnings (its own and Jetty's) in yellow and errors in red, so that they stand
-  out in a terminal and in IntelliJ, where they no longer all look like stderr's red. Warnings and
-  errors stay on standard error; the Jetty log file stays plain. `berliozDev.color` (`auto` by
-  default, `always` or `never`) decides: `auto` turns colors off when `NO_COLOR` is set and not
-  empty, when `TERM` is `dumb` or with `--console=plain`, and on otherwise. The decision is passed
-  to the launcher as `--color=always|never` and to the web application as the `-Dberlioz.color`
-  system property, which Berlioz and the app's logging configuration (e.g. a `logback-local.xml`
-  pattern, see the user guide) can read.
-
-- `berliozDev.console` (`normal` by default, `quiet`, `verbose` or `legacy`) sets how much Berlioz
-  0.14.8 and later report at startup and shutdown, passed as `-Dberlioz.console`; older versions of
-  Berlioz ignore it.
 
 ### Fixed
 
@@ -124,6 +131,8 @@ Initial release, replacing Gretty.
 - Port checks before the server starts and after it stops, naming the process that holds a port.
 - Configuration cache support, and a clear error on Gradle versions older than 8.5.
 
+[Unreleased]: ../../compare/v0.6.0...HEAD
+[0.6.0]: ../../compare/v0.5.0...v0.6.0
 [0.5.0]: ../../compare/v0.4.0...v0.5.0
 [0.4.0]: ../../compare/v0.3.0...v0.4.0
 [0.3.0]: ../../compare/v0.2.0...v0.3.0
