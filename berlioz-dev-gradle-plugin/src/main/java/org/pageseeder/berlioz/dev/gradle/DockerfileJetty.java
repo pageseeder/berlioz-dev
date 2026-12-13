@@ -26,86 +26,120 @@ import java.util.regex.Pattern;
 record DockerfileJetty(String jettyVersion, boolean hasStartCommand, Set<String> modules,
                        Map<String, String> properties) {
 
-  private static final Pattern FROM_JETTY = Pattern.compile("(?:^|/)jetty:(\\d+(?:\\.\\d+)*)");
+  private static final Pattern FROM_JETTY = Pattern.compile("(?:^|/)jetty:(\\d++(?:\\.\\d++)*+)");
 
-  private static final Pattern VARIABLE = Pattern.compile("\\$(?:\\{([A-Za-z_][A-Za-z0-9_]*)}|([A-Za-z_][A-Za-z0-9_]*))");
+  private static final Pattern VARIABLE = Pattern.compile("\\$(?:\\{([A-Za-z_]\\w*)}|([A-Za-z_]\\w*))");
+
+  /** A string of a JSON array, with its escaped characters. */
+  private static final Pattern JSON_STRING = Pattern.compile("\"([^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+)\"");
+
+  /** The shell operators that start another command. */
+  private static final Set<String> COMMAND_SEPARATORS = Set.of("&&", ";", "||");
+
+  /** Stands for an escaped {@code $} so that it is not taken for a variable. */
+  private static final char ESCAPED_DOLLAR = '\u0000';
 
   static DockerfileJetty parse(String dockerfile) {
-    String jettyVersion = null;
-    boolean hasStart = false;
-    Set<String> modules = new LinkedHashSet<>();
-    Map<String, String> properties = new LinkedHashMap<>();
-    Map<String, String> variables = new LinkedHashMap<>();
-    Map<String, DockerfileJetty> stages = new LinkedHashMap<>();
-    String stageName = null;
+    Parser parser = new Parser();
     for (String instruction : instructions(dockerfile)) {
+      parser.instruction(instruction);
+    }
+    return parser.result();
+  }
+
+  /** The state of the stage being read, and what the earlier instructions declared. */
+  private static final class Parser {
+
+    private final Map<String, String> variables = new LinkedHashMap<>();
+    private final Map<String, DockerfileJetty> stages = new LinkedHashMap<>();
+    private String stageName;
+    private String jettyVersion;
+    private boolean hasStart;
+    private Set<String> modules = new LinkedHashSet<>();
+    private Map<String, String> properties = new LinkedHashMap<>();
+
+    void instruction(String instruction) {
       int space = instruction.indexOf(' ');
       String keyword = (space < 0 ? instruction : instruction.substring(0, space)).toUpperCase();
       String rest = space < 0 ? "" : instruction.substring(space + 1).trim();
       switch (keyword) {
-        case "FROM" -> {
-          if (stageName != null) {
-            stages.put(stageName, new DockerfileJetty(jettyVersion, hasStart,
-                new LinkedHashSet<>(modules), new LinkedHashMap<>(properties)));
-          }
-          List<String> words = words(rest, variables);
-          String image = words.stream().filter(w -> !w.startsWith("--")).findFirst().orElse("");
-          stageName = null;
-          for (int i = 0; i + 1 < words.size(); i++) {
-            if (words.get(i).equalsIgnoreCase("AS")) stageName = words.get(i + 1);
-          }
-          DockerfileJetty base = stages.get(image);
-          Matcher m = FROM_JETTY.matcher(image);
-          jettyVersion = base != null ? base.jettyVersion() : m.find() ? m.group(1) : null;
-          hasStart = base != null && base.hasStartCommand();
-          modules = new LinkedHashSet<>(base == null ? Set.of() : base.modules());
-          properties = new LinkedHashMap<>(base == null ? Map.of() : base.properties());
-        }
-        case "ENV", "ARG" -> {
-          List<String> words = words(rest, variables);
-          if ("ENV".equals(keyword) && words.size() >= 2 && !words.get(0).contains("=")) {
-            // Legacy form: ENV NAME value
-            variables.put(words.get(0), String.join(" ", words.subList(1, words.size())));
-          } else {
-            for (String word : words) {
-              int eq = word.indexOf('=');
-              if (eq > 0) variables.put(word.substring(0, eq), word.substring(eq + 1));
-              else if ("ENV".equals(keyword)) variables.putIfAbsent(word, "");
-            }
-          }
-        }
-        case "RUN", "CMD", "ENTRYPOINT" -> {
-          List<String> words = words(rest, variables);
-          int start = -1;
-          for (int i = 0; i < words.size(); i++) {
-            if (words.get(i).endsWith("start.jar")) {
-              start = i;
-              break;
-            }
-          }
-          if (start < 0) continue;
-          hasStart = true;
-          for (String word : words.subList(start + 1, words.size())) {
-            // Another command chained with && or ;
-            if (word.equals("&&") || word.equals(";") || word.equals("||")) break;
-            String option = word.startsWith("--add-modules=") || word.startsWith("--add-module=")
-                || word.startsWith("--module=") ? word.substring(word.indexOf('=') + 1) : null;
-            if (option != null) {
-              for (String module : option.split(",")) {
-                if (!module.isBlank()) modules.add(module.trim());
-              }
-            } else if (word.startsWith("jetty.") && word.indexOf('=') > 0) {
-              int eq = word.indexOf('=');
-              properties.put(word.substring(0, eq), word.substring(eq + 1));
-            }
-          }
-        }
+        case "FROM" -> from(words(rest, variables));
+        case "ENV" -> env(words(rest, variables));
+        case "ARG" -> arg(words(rest, variables));
+        case "RUN", "CMD", "ENTRYPOINT" -> command(words(rest, variables));
         default -> {
           // Not relevant
         }
       }
     }
-    return new DockerfileJetty(jettyVersion, hasStart, modules, properties);
+
+    DockerfileJetty result() {
+      return new DockerfileJetty(jettyVersion, hasStart, modules, properties);
+    }
+
+    private void from(List<String> words) {
+      if (stageName != null) {
+        stages.put(stageName, new DockerfileJetty(jettyVersion, hasStart,
+            new LinkedHashSet<>(modules), new LinkedHashMap<>(properties)));
+      }
+      String image = words.stream().filter(w -> !w.startsWith("--")).findFirst().orElse("");
+      stageName = null;
+      for (int i = 0; i + 1 < words.size(); i++) {
+        if (words.get(i).equalsIgnoreCase("AS")) stageName = words.get(i + 1);
+      }
+      DockerfileJetty base = stages.get(image);
+      if (base == null) {
+        Matcher m = FROM_JETTY.matcher(image);
+        base = new DockerfileJetty(m.find() ? m.group(1) : null, false, Set.of(), Map.of());
+      }
+      jettyVersion = base.jettyVersion();
+      hasStart = base.hasStartCommand();
+      modules = new LinkedHashSet<>(base.modules());
+      properties = new LinkedHashMap<>(base.properties());
+    }
+
+    private void env(List<String> words) {
+      if (words.size() >= 2 && !words.get(0).contains("=")) {
+        // Legacy form: ENV NAME value
+        variables.put(words.get(0), String.join(" ", words.subList(1, words.size())));
+        return;
+      }
+      for (String word : words) {
+        int eq = word.indexOf('=');
+        if (eq > 0) variables.put(word.substring(0, eq), word.substring(eq + 1));
+        else variables.putIfAbsent(word, "");
+      }
+    }
+
+    private void arg(List<String> words) {
+      for (String word : words) {
+        int eq = word.indexOf('=');
+        if (eq > 0) variables.put(word.substring(0, eq), word.substring(eq + 1));
+      }
+    }
+
+    private void command(List<String> words) {
+      int start = 0;
+      while (start < words.size() && !words.get(start).endsWith("start.jar")) start++;
+      if (start == words.size()) return;
+      hasStart = true;
+      for (String word : words.subList(start + 1, words.size())) {
+        // The options end where the next command starts
+        if (COMMAND_SEPARATORS.contains(word)) break;
+        option(word);
+      }
+    }
+
+    private void option(String word) {
+      if (word.startsWith("--add-modules=") || word.startsWith("--add-module=") || word.startsWith("--module=")) {
+        for (String module : word.substring(word.indexOf('=') + 1).split(",")) {
+          if (!module.isBlank()) modules.add(module.trim());
+        }
+      } else if (word.startsWith("jetty.")) {
+        int eq = word.indexOf('=');
+        if (eq >= 0) properties.put(word.substring(0, eq), word.substring(eq + 1));
+      }
+    }
   }
 
   /** The instructions, with line continuations joined and comments removed. */
@@ -132,54 +166,19 @@ record DockerfileJetty(String jettyVersion, boolean hasStartCommand, Set<String>
    */
   static List<String> words(String text, Map<String, String> variables) {
     String trimmed = text.trim();
-    if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-      List<String> words = new ArrayList<>();
-      Matcher m = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(trimmed);
-      while (m.find()) words.add(m.group(1).replace("\\\"", "\"").replace("\\\\", "\\"));
-      return words;
-    }
+    if (trimmed.startsWith("[") && trimmed.endsWith("]")) return jsonStrings(trimmed);
     List<String> words = new ArrayList<>();
     StringBuilder word = new StringBuilder();
     boolean inWord = false;
-    for (int i = 0; i < trimmed.length(); i++) {
-      char c = trimmed.charAt(i);
-      if (c == '\'') {
-        int end = trimmed.indexOf('\'', i + 1);
-        if (end < 0) end = trimmed.length();
-        word.append(trimmed, i + 1, end);
-        i = end;
-        inWord = true;
-      } else if (c == '"') {
-        StringBuilder quoted = new StringBuilder();
-        int j = i + 1;
-        for (; j < trimmed.length() && trimmed.charAt(j) != '"'; j++) {
-          char q = trimmed.charAt(j);
-          if (q == '\\' && j + 1 < trimmed.length() && "$`\"\\".indexOf(trimmed.charAt(j + 1)) >= 0) {
-            // An escaped $ is kept as a placeholder so that it is not taken for a variable
-            quoted.append(trimmed.charAt(j + 1) == '$' ? '\u0000' : trimmed.charAt(j + 1));
-            j++;
-          } else {
-            quoted.append(q);
-          }
-        }
-        word.append(expand(quoted.toString(), variables));
-        i = j;
-        inWord = true;
-      } else if (c == '\\' && i + 1 < trimmed.length()) {
-        char next = trimmed.charAt(++i);
-        word.append(next == '$' ? '\u0000' : next);
-        inWord = true;
-      } else if (Character.isWhitespace(c)) {
+    int i = 0;
+    while (i < trimmed.length()) {
+      if (Character.isWhitespace(trimmed.charAt(i))) {
         if (inWord) words.add(restore(word));
         word.setLength(0);
         inWord = false;
+        i++;
       } else {
-        // Unquoted text up to the next special character, with its variables expanded
-        int j = i;
-        while (j < trimmed.length() && "'\"\\".indexOf(trimmed.charAt(j)) < 0
-            && !Character.isWhitespace(trimmed.charAt(j))) j++;
-        word.append(expand(trimmed.substring(i, j), variables));
-        i = j - 1;
+        i = appendPart(trimmed, i, word, variables);
         inWord = true;
       }
     }
@@ -187,12 +186,74 @@ record DockerfileJetty(String jettyVersion, boolean hasStartCommand, Set<String>
     return words;
   }
 
+  private static List<String> jsonStrings(String array) {
+    List<String> strings = new ArrayList<>();
+    Matcher m = JSON_STRING.matcher(array);
+    while (m.find()) strings.add(m.group(1).replace("\\\"", "\"").replace("\\\\", "\\"));
+    return strings;
+  }
+
+  /**
+   * Appends to the word the part of it starting at the given index: quoted text, an escaped
+   * character or unquoted text.
+   *
+   * @return the index after that part
+   */
+  private static int appendPart(String text, int start, StringBuilder word, Map<String, String> variables) {
+    char c = text.charAt(start);
+    if (c == '\'') return appendSingleQuoted(text, start, word);
+    if (c == '"') return appendDoubleQuoted(text, start, word, variables);
+    if (c == '\\') {
+      // A backslash at the end is dropped
+      if (start + 1 < text.length()) word.append(escaped(text.charAt(start + 1)));
+      return start + 2;
+    }
+    return appendUnquoted(text, start, word, variables);
+  }
+
+  private static int appendSingleQuoted(String text, int start, StringBuilder word) {
+    int end = text.indexOf('\'', start + 1);
+    if (end < 0) end = text.length();
+    word.append(text, start + 1, end);
+    return end + 1;
+  }
+
+  private static int appendDoubleQuoted(String text, int start, StringBuilder word, Map<String, String> variables) {
+    StringBuilder quoted = new StringBuilder();
+    int j = start + 1;
+    while (j < text.length() && text.charAt(j) != '"') {
+      char q = text.charAt(j);
+      if (q == '\\' && j + 1 < text.length() && "$`\"\\".indexOf(text.charAt(j + 1)) >= 0) {
+        quoted.append(escaped(text.charAt(j + 1)));
+        j += 2;
+      } else {
+        quoted.append(q);
+        j++;
+      }
+    }
+    word.append(expand(quoted.toString(), variables));
+    return j + 1;
+  }
+
+  /** Unquoted text up to the next special character, with its variables expanded. */
+  private static int appendUnquoted(String text, int start, StringBuilder word, Map<String, String> variables) {
+    int end = start;
+    while (end < text.length() && "'\"\\".indexOf(text.charAt(end)) < 0 && !Character.isWhitespace(text.charAt(end))) {
+      end++;
+    }
+    word.append(expand(text.substring(start, end), variables));
+    return end;
+  }
+
+  private static char escaped(char c) {
+    return c == '$' ? ESCAPED_DOLLAR : c;
+  }
+
   private static String expand(String text, Map<String, String> variables) {
     Matcher m = VARIABLE.matcher(text);
     StringBuilder out = new StringBuilder();
     while (m.find()) {
-      String name = m.group(1) != null ? m.group(1) : m.group(2);
-      String value = variables.get(name);
+      String value = variables.get(m.group(m.group(1) != null ? 1 : 2));
       m.appendReplacement(out, Matcher.quoteReplacement(value != null ? value : m.group()));
     }
     m.appendTail(out);
@@ -200,7 +261,7 @@ record DockerfileJetty(String jettyVersion, boolean hasStartCommand, Set<String>
   }
 
   private static String restore(StringBuilder word) {
-    return word.toString().replace('\u0000', '$');
+    return word.toString().replace(ESCAPED_DOLLAR, '$');
   }
 
 }
