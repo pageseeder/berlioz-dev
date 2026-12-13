@@ -41,21 +41,36 @@ final class WebDefaults {
   static String check(WebAppContext context) {
     List<String> issues = new ArrayList<>();
     ServletHandler handler = context.getServletHandler();
+    checkDefaultServlet(context, handler, issues);
+    checkJspMappings(handler, issues);
+    if (issues.isEmpty()) return null;
+    StringBuilder warning = new StringBuilder("[WARNING] The web application keeps Jetty's defaults"
+        + " (webdefault-ee8.xml) where Berlioz recommends otherwise; set them in WEB-INF/web.xml or use"
+        + " Berlioz Kickstart, so production behaves the same:");
+    for (String issue : issues) warning.append("\n  - ").append(issue);
+    return warning.toString();
+  }
+
+  /** Checks the {@code dirAllowed} and {@code welcomeServlets} parameters of the default servlet. */
+  private static void checkDefaultServlet(WebAppContext context, ServletHandler handler, List<String> issues) {
     ServletHolder defaultServlet = handler.getServlet(DEFAULT_SERVLET);
     // An application may replace the default servlet with its own: its parameters then mean something else
-    if (defaultServlet != null && DefaultServlet.class.getName().equals(defaultServlet.getClassName())) {
-      String dirAllowed = parameter(context, defaultServlet, "dirAllowed");
-      if (isTrue(dirAllowed, true)) {
-        issues.add("dirAllowed is " + display(dirAllowed, "true") + ": directories without a welcome file are"
-            + " listed; set the context parameter " + DEFAULT_SERVLET_PARAMETER + "dirAllowed to false");
-      }
-      String welcomeServlets = parameter(context, defaultServlet, "welcomeServlets");
-      if (!"exact".equals(welcomeServlets) && !isTrue(welcomeServlets, false)) {
-        issues.add("welcomeServlets is " + display(welcomeServlets, "false") + ": welcome files served by a"
-            + " servlet (e.g. home.html) are not found; set the context parameter " + DEFAULT_SERVLET_PARAMETER
-            + "welcomeServlets to true");
-      }
+    if (defaultServlet == null || !DefaultServlet.class.getName().equals(defaultServlet.getClassName())) return;
+    String dirAllowed = parameter(context, defaultServlet, "dirAllowed");
+    if (isTrue(dirAllowed, true)) {
+      issues.add("dirAllowed is " + display(dirAllowed, "true") + ": directories without a welcome file are"
+          + " listed; set the context parameter " + DEFAULT_SERVLET_PARAMETER + "dirAllowed to false");
     }
+    String welcomeServlets = parameter(context, defaultServlet, "welcomeServlets");
+    if (!"exact".equals(welcomeServlets) && !isTrue(welcomeServlets, false)) {
+      issues.add("welcomeServlets is " + display(welcomeServlets, "false") + ": welcome files served by a"
+          + " servlet (e.g. home.html) are not found; set the context parameter " + DEFAULT_SERVLET_PARAMETER
+          + "welcomeServlets to true");
+    }
+  }
+
+  /** Checks that JSP-like requests go neither to Jetty's JSP servlet nor to the default servlet. */
+  private static void checkJspMappings(ServletHandler handler, List<String> issues) {
     List<String> jsp = new ArrayList<>();
     List<String> source = new ArrayList<>();
     for (String extension : JSP_EXTENSIONS) {
@@ -75,12 +90,6 @@ final class WebDefaults {
       issues.add(String.join(", ", source) + " go to the default servlet, which serves the source of such a"
           + " file; map them to a servlet that returns 404");
     }
-    if (issues.isEmpty()) return null;
-    StringBuilder warning = new StringBuilder("[WARNING] The web application keeps Jetty's defaults"
-        + " (webdefault-ee8.xml) where Berlioz recommends otherwise; set them in WEB-INF/web.xml or use"
-        + " Berlioz Kickstart, so production behaves the same:");
-    for (String issue : issues) warning.append("\n  - ").append(issue);
-    return warning.toString();
   }
 
   /** The value the default servlet sees: the context parameter wins over its own init parameter. */
