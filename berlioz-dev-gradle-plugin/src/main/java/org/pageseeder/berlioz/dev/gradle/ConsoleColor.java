@@ -24,10 +24,21 @@ import org.gradle.api.tasks.Optional;
  */
 public abstract class ConsoleColor {
 
-  /** The values of {@link BerliozDevExtension#getColor()}. */
-  static final List<String> VALUES = List.of("auto", "always", "never");
+  /** The setting value for colored output. */
+  static final String ALWAYS = "always";
 
-  /** Creates the setting; Gradle instantiates it and the plugin sets its values. */
+  /** The setting value for plain output. */
+  static final String NEVER = "never";
+
+  /** The values of {@link BerliozDevExtension#getColor()}. */
+  static final List<String> VALUES = List.of("auto", ALWAYS, NEVER);
+
+  /**
+   * Creates the setting; Gradle instantiates it and the plugin sets its values.
+   *
+   * <p>Public, not protected: Gradle's instantiator only uses public constructors.
+   */
+  @SuppressWarnings("java:S5993")
   public ConsoleColor() {
   }
 
@@ -70,11 +81,11 @@ public abstract class ConsoleColor {
           + String.join(", ", VALUES));
     }
     if (!value.equals("auto")) return value;
-    if (noColor != null && !noColor.isEmpty()) return "never";
-    if ("dumb".equals(term)) return "never";
+    if (noColor != null && !noColor.isEmpty()) return NEVER;
+    if ("dumb".equals(term)) return NEVER;
     // Rich, Verbose and Colored, and Auto: whether the client has a terminal is unknown to the daemon
-    if ("Plain".equals(console)) return "never";
-    return "always";
+    if ("Plain".equals(console)) return NEVER;
+    return ALWAYS;
   }
 
 }
