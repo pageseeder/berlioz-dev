@@ -248,7 +248,7 @@ All settings are in the `berliozDev { ... }` extension.
 | `contextPath` | `/` | Context path of the web application |
 | `mode` | none | Berlioz mode, passed as `-Dberlioz.mode` (e.g. `local`, `dev`) |
 | `appdata` | none | Berlioz application data directory, passed as `-Dberlioz.appdata` |
-| `console` | `normal` | How much Berlioz reports at startup and shutdown: `quiet`, `normal`, `verbose` or `legacy`, passed as `-Dberlioz.console` (see [Logs](#logs)) |
+| `console` | `normal` | How much Berlioz reports at startup and shutdown: `quiet`, `normal`, `verbose` or `legacy`, passed as `-Dberlioz.console` (see [Berlioz startup report](#berlioz-startup-report)) |
 | `webappDirectory` | `src/main/webapp` | Web application source directory |
 | `tokens` | `APP_VERSION`, `APP_DATE` | Tokens replaced in the filtered files (see [Tokens](#tokens-and-filtered-files)) |
 | `filteredFiles` | `WEB-INF/config/config.xml` | Ant-style patterns of the files in which tokens are replaced |
@@ -387,7 +387,8 @@ public final class NotFoundServlet extends HttpServlet {
 }
 ```
 
-and declare it in `WEB-INF/web.xml` with the context parameters:
+and declare it in `WEB-INF/web.xml` with the context parameters (with your own servlet, use its
+class's full name instead of Berlioz's):
 
 ```xml
 <context-param>
