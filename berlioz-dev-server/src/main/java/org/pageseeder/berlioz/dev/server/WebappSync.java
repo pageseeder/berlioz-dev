@@ -160,18 +160,24 @@ final class WebappSync {
   static Pattern toRegex(String pattern) {
     StringBuilder regex = new StringBuilder();
     String p = pattern.replace('\\', '/');
-    for (int i = 0; i < p.length(); i++) {
+    int i = 0;
+    while (i < p.length()) {
       char c = p.charAt(i);
-      if (c == '*' && i + 1 < p.length() && p.charAt(i + 1) == '*') {
-        boolean slash = i + 2 < p.length() && p.charAt(i + 2) == '/';
-        regex.append(slash ? "(?:.*/)?" : ".*");
-        i += slash ? 2 : 1;
-      } else if (c == '*') {
-        regex.append("[^/]*");
-      } else if (c == '?') {
-        regex.append("[^/]");
+      if (p.startsWith("**/", i)) {
+        regex.append("(?:.*/)?");
+        i += 3;
+      } else if (p.startsWith("**", i)) {
+        regex.append(".*");
+        i += 2;
       } else {
-        regex.append(Pattern.quote(String.valueOf(c)));
+        if (c == '*') {
+          regex.append("[^/]*");
+        } else if (c == '?') {
+          regex.append("[^/]");
+        } else {
+          regex.append(Pattern.quote(String.valueOf(c)));
+        }
+        i++;
       }
     }
     return Pattern.compile(regex.toString());
