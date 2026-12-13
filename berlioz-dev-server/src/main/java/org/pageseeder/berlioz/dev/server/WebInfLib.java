@@ -85,16 +85,16 @@ final class WebInfLib {
       if (path == null || !Files.exists(path)) continue;
       if (!isJar(path)) {
         extra.add(entry);
-      } else {
-        String other = taken.putIfAbsent(key(path), entry);
-        if (other == null) {
-          Path target = lib.resolve(path.getFileName().toString());
-          link(path, target);
-          jars.add(target);
-        } else {
-          sameName.add("  " + entry + "\n    (same name as " + other + ")");
-        }
+        continue;
       }
+      String other = taken.putIfAbsent(key(path), entry);
+      if (other != null) {
+        sameName.add("  " + entry + "\n    (same name as " + other + ")");
+        continue;
+      }
+      Path target = lib.resolve(path.getFileName().toString());
+      link(path, target);
+      jars.add(target);
     }
     if (!sameName.isEmpty()) {
       warnings.add("Libraries left out of WEB-INF/lib, because another jar has the same file name (ignoring case):\n"
